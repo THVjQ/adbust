@@ -10,17 +10,22 @@ caught popping up and removed.
 Standard library only.
 """
 
+import gzip
 import json
 import os
 import re
 import sqlite3
 import threading
 import sys
+import urllib.error
+import urllib.request
 import time
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import threatintel
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -51,7 +56,8 @@ MAX_BODY = 64 * 1024
 
 # Usage events the page may send. No IPs are kept for these; the client id is
 # a random per-browser id, so "people" means "different browsers".
-USAGE_EVENTS = ("visit", "connect", "remove", "protect", "sort")
+USAGE_EVENTS = ("visit", "connect", "remove", "protect", "sort",
+                "scan", "clean", "ios")
 MAX_USAGE_PER_CLIENT_DAY = 50
 
 
@@ -282,8 +288,176 @@ class Store:
                 for day, evs in sorted(out.items(), reverse=True)}
 
 
+# ------------------------------------------------------------ threat scan
+
+INTEL_MAX_AGE = 24 * 3600          # refetch the indicator feeds once a day
+INTEL_RETRY = 3600                 # after a failed fetch, try again in an hour
+SNAPSHOT = HERE / "threat-iocs.snapshot.json"
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+VT_GAP = 16                        # free VirusTotal key: 4 lookups a minute
+VT_CACHE_DAYS = 7
+MAX_VT_PER_CLIENT_DAY = 100
+
+
+class Intel:
+    """The compiled stalkerware/spyware indicators. Served from a cache file
+    in the data folder, refreshed in the background once a day; if every
+    fetch has failed since install, the snapshot bundled with the code."""
+
+    def __init__(self, data, fetcher=None, snapshot=SNAPSHOT):
+        self.path = data / "threat-iocs.json"
+        self.snapshot = snapshot
+        self.fetcher = fetcher
+        self.lock = threading.Lock()
+        self.body = None          # gzip of the JSON, ready to send
+        self.raw = None
+        self.meta = {}
+        self.next_try = 0
+        self._load()
+
+    def _set(self, raw, origin):
+        doc = json.loads(raw)
+        with self.lock:
+            self.raw = raw
+            self.body = gzip.compress(raw, 6)
+            self.meta = {"built": doc.get("built"), "origin": origin}
+
+    def _load(self):
+        for path, origin in ((self.path, "cache"), (self.snapshot, "snapshot")):
+            try:
+                self._set(path.read_bytes(), origin)
+                return
+            except (OSError, ValueError):
+                continue
+
+    def age(self):
+        try:
+            return time.time() - self.path.stat().st_mtime
+        except OSError:
+            return float("inf")
+
+    def refresh(self):
+        """Fetch and compile now. Keeps the old copy if anything fails."""
+        self.next_try = time.time() + INTEL_RETRY
+        try:
+            doc = threatintel.build(self.fetcher or threatintel.fetch)
+        except Exception as e:
+            print(f"threat indicators: refresh failed: {e}", flush=True)
+            return False
+        raw = json.dumps(doc, separators=(",", ":")).encode()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_bytes(raw)
+        tmp.replace(self.path)
+        self._set(raw, "live")
+        print(f"threat indicators: {threatintel.summary(doc)}", flush=True)
+        return True
+
+    def maybe_refresh(self):
+        """Kick off a background refresh if the cache is stale."""
+        if self.age() < INTEL_MAX_AGE or time.time() < self.next_try:
+            return
+        self.next_try = time.time() + INTEL_RETRY
+        threading.Thread(target=self.refresh, daemon=True).start()
+
+
+class VirusTotal:
+    """Hash lookups for sideloaded APKs, through the server so the API key
+    never reaches a browser. Only a SHA-256 is ever sent -- never the APK.
+    Results are cached for a week; upstream calls are spaced for the free
+    tier (4 a minute)."""
+
+    def __init__(self, store, key=None, opener=None):
+        self.store = store
+        if key is None:
+            key = os.environ.get("VT_API_KEY", "")
+            if not key:   # or a file in the data folder, so redeploys keep it
+                try:
+                    key = (DATA / "vt-api-key").read_text().strip()
+                except OSError:
+                    key = ""
+        self.key = key
+        self.opener = opener or urllib.request.urlopen
+        self.lock = threading.Lock()
+        self.last = 0.0
+        with store.lock, store.conn:
+            store.conn.executescript("""
+                CREATE TABLE IF NOT EXISTS vt (
+                    sha256 TEXT PRIMARY KEY, result TEXT NOT NULL,
+                    at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS vt_use (
+                    client TEXT NOT NULL, at TEXT NOT NULL);
+            """)
+
+    def lookup(self, sha256, client):
+        if not self.key:
+            return {"enabled": False}
+        week_ago = datetime.fromtimestamp(
+            time.time() - VT_CACHE_DAYS * 86400, timezone.utc) \
+            .strftime("%Y-%m-%d %H:%M:%S")
+        day_ago = datetime.fromtimestamp(time.time() - 86400, timezone.utc) \
+            .strftime("%Y-%m-%d %H:%M:%S")
+        st = self.store
+        with st.lock:
+            row = st.conn.execute("SELECT result FROM vt WHERE sha256=? AND "
+                                  "at>?", (sha256, week_ago)).fetchone()
+            if row:
+                return {"enabled": True, **json.loads(row[0]), "cached": True}
+            used = st.conn.execute("SELECT COUNT(*) FROM vt_use WHERE "
+                                   "client=? AND at>?",
+                                   (client, day_ago)).fetchone()[0]
+        if used >= MAX_VT_PER_CLIENT_DAY:
+            return {"enabled": True, "status": "limit"}
+        with self.lock:
+            wait = self.last + VT_GAP - time.time()
+            if wait > 0:
+                return {"enabled": True, "status": "wait",
+                        "retry_after": int(wait) + 1}
+            self.last = time.time()
+        req = urllib.request.Request(
+            f"https://www.virustotal.com/api/v3/files/{sha256}",
+            headers={"x-apikey": self.key, "User-Agent": threatintel.UA})
+        try:
+            with self.opener(req, timeout=20) as r:
+                doc = json.loads(r.read())
+            a = doc.get("data", {}).get("attributes", {})
+            stats = a.get("last_analysis_stats", {})
+            names = sorted({v.get("result") for v in
+                            a.get("last_analysis_results", {}).values()
+                            if v.get("category") == "malicious"
+                            and v.get("result")})[:8]
+            res = {"status": "found",
+                   "malicious": int(stats.get("malicious", 0)),
+                   "suspicious": int(stats.get("suspicious", 0)),
+                   "engines": sum(int(v) for v in stats.values()
+                                  if isinstance(v, int)),
+                   "names": names,
+                   "label": (a.get("popular_threat_classification") or {})
+                   .get("suggested_threat_label", "")}
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                res = {"status": "unknown"}
+            elif e.code == 429:
+                with self.lock:
+                    self.last = time.time() + 60
+                return {"enabled": True, "status": "wait", "retry_after": 60}
+            else:
+                return {"enabled": True, "status": "error",
+                        "error": f"VirusTotal said {e.code}"}
+        except Exception as e:
+            return {"enabled": True, "status": "error", "error": str(e)[:120]}
+        with st.lock, st.conn:
+            st.conn.execute("INSERT OR REPLACE INTO vt (sha256,result,at) "
+                            "VALUES (?,?,?)", (sha256, json.dumps(res), _now()))
+            st.conn.execute("INSERT INTO vt_use (client,at) VALUES (?,?)",
+                            (client, _now()))
+        return {"enabled": True, **res}
+
+
 class Handler(SimpleHTTPRequestHandler):
     store = None
+    intel = None
+    vt = None
 
     def __init__(self, *a, **k):
         super().__init__(*a, directory=str(STATIC), **k)
@@ -329,7 +503,35 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(self.store.goodapps())
         if path == "/api/health":
             return self._json({"ok": True})
+        if path == "/api/threat/iocs":
+            return self._iocs()
+        if path == "/api/threat/vt":
+            q = dict(re.findall(r"[?&](sha256|client)=([^&]*)", self.path))
+            sha = q.get("sha256", "").lower()
+            client = q.get("client", "")
+            if not SHA256_RE.match(sha) or not CLIENT_RE.match(client):
+                return self._json({"error": "bad request"},
+                                  HTTPStatus.BAD_REQUEST)
+            return self._json(self.vt.lookup(sha, client))
         return super().do_GET()
+
+    def _iocs(self):
+        self.intel.maybe_refresh()
+        with self.intel.lock:
+            body, raw, meta = self.intel.body, self.intel.raw, self.intel.meta
+        if body is None:
+            return self._json({"error": "no indicators yet"},
+                              HTTPStatus.SERVICE_UNAVAILABLE)
+        gz = "gzip" in (self.headers.get("Accept-Encoding") or "")
+        data = body if gz else raw
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/json")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Indicators-Origin", meta.get("origin", ""))
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
@@ -396,6 +598,9 @@ def main():
     if sys.argv[1:2] == ["--usage"]:
         return print_usage(int(sys.argv[2]) if sys.argv[2:] else 7)
     Handler.store = Store(DATA / "adbust-web.db")
+    Handler.intel = Intel(DATA)
+    Handler.intel.maybe_refresh()
+    Handler.vt = VirusTotal(Handler.store)
     Handler.extensions_map = {**Handler.extensions_map,
                               ".js": "text/javascript",
                               ".dex": "application/octet-stream"}

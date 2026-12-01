@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Browser client for adbust web; bundles to ../static/app.js",
   "scripts": {
+    "test": "node --test test/threat.test.mjs",
     "build": "esbuild src/main.js --bundle --format=esm --target=chrome110 --minify --outfile=../static/app.js"
   },
   "author": "",
@@ -14,5 +15,6 @@
     "@yume-chan/stream-extra": "^2.6.1",
     "esbuild": "^0.28.2"
   },
-  "private": true
+  "private": true,
+  "type": "module"
 }

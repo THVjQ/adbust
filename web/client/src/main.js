@@ -9,6 +9,7 @@ import {
 } from "@yume-chan/adb-daemon-webusb";
 import AdbWebCredentialStore from "@yume-chan/adb-credential-web";
 import { ReadableStream } from "@yume-chan/stream-extra";
+import { initThreat, onPhoneConnected, onPhoneDisconnected } from "./threat/ui.js";
 
 const HELPER = "/data/local/tmp/adbust-applist.dex";
 const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
@@ -52,7 +53,8 @@ const state = {
   keepStopped: new Set(),  // pkgs to re-kill while connected
   guard: null,             // interval that re-stops kept apps
   runTimer: null,          // interval that refreshes the running list
-  view: "main",            // "main" or "adv" (full-page Advanced)
+  view: "main",            // "main", "adv" (full-page Advanced), "threat", "ios"
+  phoneInfo: { maker: "", model: "", release: "", serial: "" },
   log: [],                 // recent adb commands + replies, for the console
 };
 
@@ -435,6 +437,8 @@ async function connect(device) {
     const props = await sh("getprop ro.product.manufacturer; getprop " +
       "ro.product.model; getprop ro.build.version.release");
     const [maker, model, release] = props.trim().split(/\r?\n/);
+    state.phoneInfo = { maker: cap(maker), model, release, serial: device.serial };
+    onPhoneConnected();
     $("#phone").textContent =
       `${cap(maker)} ${model} · Android ${release} · ${device.serial}`;
 
@@ -477,6 +481,7 @@ function onDisconnected() {
   state.watcher = null;
   stopRunning();
   renderRunning();
+  onPhoneDisconnected();
   status("Phone unplugged. Plug it back in to carry on.", "error");
 }
 
@@ -809,7 +814,7 @@ function renderBar() {
   btn.disabled = n === 0 || state.busy;
   btn.textContent = n ? `Uninstall ${n} selected app${n > 1 ? "s" : ""}`
                       : "Tick apps to uninstall";
-  if (state.view === "adv") {               // full-page Advanced owns the screen
+  if (state.view !== "main") {              // full-page views own the screen
     $("#bar").hidden = true;
     $("#advanced").hidden = true;
     return;
@@ -1376,6 +1381,11 @@ function init() {
     btn.textContent = "Done";
     btn.disabled = false;
     refreshRunning();
+  });
+
+  initThreat({
+    sh, pushHelper, HELPER, state, showStep, renderBar, track, clientId,
+    phoneInfo: () => state.phoneInfo,
   });
 
   // After the first time, plugging the phone in is enough.
