@@ -513,6 +513,16 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "bad request"},
                                   HTTPStatus.BAD_REQUEST)
             return self._json(self.vt.lookup(sha, client))
+        # The Security check page: same app, unlisted address. A trailing
+        # slash would break the page's relative asset paths, so drop it.
+        if path.lower() == "/protection/":
+            self.send_response(HTTPStatus.MOVED_PERMANENTLY)
+            self.send_header("Location", "/Protection")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
+        if path.lower() == "/protection":
+            self.path = "/index.html"
         return super().do_GET()
 
     def _iocs(self):

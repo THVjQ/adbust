@@ -612,6 +612,7 @@ function back() {
 }
 
 export function onPhoneConnected() {
+  if (!ctx) return; // not on /Protection
   // A different phone means a different scan.
   Object.assign(ts, { snap: null, result: null, findings: [], gen: ts.gen + 1,
     running: false, vtNote: "", when: null, actions: [] });
@@ -623,6 +624,7 @@ export function onPhoneConnected() {
 }
 
 export function onPhoneDisconnected() {
+  if (!ctx) return;
   ts.gen++;
   ts.running = false;
   if (ctx.state.view === "threat") {

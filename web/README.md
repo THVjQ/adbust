@@ -50,6 +50,10 @@ WebUSB only works on HTTPS (or `localhost`), so a LAN `http://` address
 won't connect to phones. The site has to be reached through its HTTPS name.
 
 ## Security check (stalkerware & spyware)
+**Unlisted:** it only exists at `/Protection` (e.g. https://adb.thvjq.com.au/Protection).
+The normal page has no link to it and removes its entry points, and never contacts the
+iOS helper on localhost.
+
 
 The **Run security check** card (after connecting a phone) scans for known
 stalkerware, mercenary spyware and dodgy monitoring apps. It's a
