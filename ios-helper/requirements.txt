@@ -1,0 +1,4 @@
+# Pinned: the helper drives these through their command lines, and a new
+# major version can rename a command. Bump deliberately and re-test.
+pymobiledevice3==11.67.2
+mvt==2026.11.30

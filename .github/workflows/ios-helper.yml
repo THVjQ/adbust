@@ -1,0 +1,99 @@
+# Builds the SOS iOS Helper Windows installer, and tests the helper.
+# - Every push that touches ios-helper/: tests on Linux, build + smoke test
+#   on Windows, installer uploaded as a workflow artifact.
+# - A tag ios-helper-v1.2.3: the same, then the installer is attached to a
+#   GitHub release, which is where the web page's download button points
+#   (releases/latest/download/SOS-iOS-Helper-Setup.exe).
+# Code signing runs only if the WINDOWS_CERT_PFX / WINDOWS_CERT_PASSWORD
+# secrets exist; unsigned builds work but SmartScreen warns on first run.
+name: iOS helper
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["ios-helper/**", ".github/workflows/ios-helper.yml"]
+    tags: ["ios-helper-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m unittest discover -s ios-helper/tests -v
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    env:
+      HAS_CERT: ${{ secrets.WINDOWS_CERT_PFX != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Version from the code
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path ios-helper\soshelper\__init__.py -Pattern 'VERSION = "(.+)"').Matches[0].Groups[1].Value
+          "HELPER_VERSION=$v" >> $env:GITHUB_ENV
+      - name: Build
+        shell: pwsh
+        run: ios-helper\packaging\windows\build.ps1
+      - name: Smoke test the frozen helper
+        shell: pwsh
+        working-directory: ios-helper
+        run: |
+          $exe = "build\pyi\SOS iOS Helper\SOS iOS Helper.exe"
+          # The bundled tools must run inside the frozen build.
+          $p = Start-Process -FilePath $exe -ArgumentList "--run","pymobiledevice3","version" -NoNewWindow -Wait -PassThru -RedirectStandardOutput pmd.txt -RedirectStandardError pmd-err.txt
+          Get-Content pmd.txt, pmd-err.txt
+          if ($p.ExitCode -ne 0) { throw "pymobiledevice3 inside the build failed" }
+          $p = Start-Process -FilePath $exe -ArgumentList "--run","mvt-ios","version" -NoNewWindow -Wait -PassThru -RedirectStandardOutput mvt.txt -RedirectStandardError mvt-err.txt
+          Get-Content mvt.txt, mvt-err.txt
+          if ($p.ExitCode -ne 0) { throw "mvt-ios inside the build failed" }
+          # Server: starts, answers /health, refuses other websites.
+          $env:SOS_HELPER_DATA = "$PWD\smoke-data"
+          $srv = Start-Process -FilePath $exe -PassThru
+          Start-Sleep 8
+          $h = Invoke-RestMethod http://127.0.0.1:47320/health
+          if ($h.helper -ne "sos-ios-helper") { throw "no /health" }
+          $s = Invoke-RestMethod http://127.0.0.1:47320/ios/status -Headers @{ Origin = "https://adb.thvjq.com.au" }
+          Write-Host "status: $($s | ConvertTo-Json -Compress)"
+          try {
+            Invoke-WebRequest http://127.0.0.1:47320/ios/status -Headers @{ Origin = "https://evil.example" } | Out-Null
+            throw "foreign origin was allowed"
+          } catch [System.Net.WebException], [Microsoft.PowerShell.Commands.HttpResponseException] {
+            Write-Host "foreign origin refused (good)"
+          }
+          Stop-Process -Id $srv.Id -Force
+      - name: Sign
+        if: env.HAS_CERT == 'true'
+        env:
+          CERT: ${{ secrets.WINDOWS_CERT_PFX }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:CERT))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          & $signtool sign /f cert.pfx /p $env:CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 ios-helper\dist\SOS-iOS-Helper-Setup.exe
+          Remove-Item cert.pfx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SOS-iOS-Helper-Setup
+          path: ios-helper/dist/SOS-iOS-Helper-Setup.exe
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/ios-helper-v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        shell: pwsh
+        run: gh release create $env:GITHUB_REF_NAME ios-helper/dist/SOS-iOS-Helper-Setup.exe --title "SOS iOS Helper $env:HELPER_VERSION" --notes "Windows installer for the iPhone security check."

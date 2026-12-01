@@ -6,12 +6,13 @@
 <title>adbust</title>
 <meta name="description" content="Find and remove the app that keeps popping up ads on an Android phone, from your browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324435C'/%3E%3Cpath d='M9 22 16 8l7 14M12 17h8' stroke='%2393C5E6' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header>
   <div class="brand"><strong>adbust</strong><span>remove popup &amp; adware apps</span></div>
   <div class="head-right" style="display:flex;align-items:center;gap:14px;flex-wrap:nowrap">
+    <span id="ios-badge" data-protection class="badge ok" hidden title="The SOS iOS Helper on this computer is running">iOS helper connected</span>
     <div id="phone" class="phone"></div>
     <button id="advanced" class="small" hidden>Advanced</button>
   </div>
@@ -53,6 +54,11 @@
     </details>
   </section>
 
+  <div id="ios-banner" data-protection class="banner" hidden>
+    <span id="ios-banner-text">iPhone detected. Install the SOS iOS Helper to scan it.</span>
+    <button id="ios-banner-go" class="primary small">Scan iPhone</button>
+  </div>
+
   <section data-step="connect" class="card hero" hidden>
     <h1>Plug in the phone</h1>
     <ol class="steps">
@@ -65,6 +71,8 @@
     <button id="connect" class="primary big">Connect phone</button>
     <p class="hint">Only needed the first time. After that, plugging the phone
       in is enough.</p>
+    <p class="iphone-link" data-protection>Checking an <b>iPhone</b> for spyware instead?
+      <button id="ios-open" class="small">iPhone security check</button></p>
     <details class="help">
       <summary>Phone not in the list?</summary>
       <ul>
@@ -90,6 +98,17 @@
   <div id="status" class="status" data-step="connect work main" hidden></div>
 
   <section data-step="main" hidden>
+    <div class="card threatcard" data-protection>
+      <div>
+        <h2>Security check: stalkerware &amp; spyware</h2>
+        <p class="hint">Checks every app against the public stalkerware and
+          spyware lists, and for the red flags they share (hidden icon,
+          accessibility or admin access, installed outside the Play Store).
+          About a minute. Nothing is changed until you choose to.</p>
+      </div>
+      <button id="ts-open" class="primary">Run security check</button>
+    </div>
+
     <div class="card">
       <h2>Apps that opened <span class="count" id="opened-count">0</span>
         <button id="opened-selectall" class="small" hidden>Select all</button></h2>
@@ -198,6 +217,158 @@
     </div>
   </section>
 
+
+  <section data-step="threat" hidden>
+    <div class="advtop">
+      <h1>Security check</h1>
+      <button id="ts-back" class="primary">← Back to apps</button>
+    </div>
+    <p class="hint" id="ts-intel">Loading the stalkerware and spyware lists…</p>
+
+    <div id="ts-progress" class="card progress" hidden>
+      <div class="pbar"><div id="ts-pbar"></div></div>
+      <p id="ts-ptext" class="hint"></p>
+    </div>
+
+    <div id="ts-verdict" class="verdict" hidden></div>
+    <div id="ts-critical" class="card critical" hidden>
+      <h2>Possible mercenary spyware: hands off</h2>
+      <p>This matches spyware sold to governments (Pegasus-class). Don't remove
+        anything, don't factory reset, and don't update the phone: that
+        destroys the evidence an expert needs. Cleaning is switched off for
+        this phone.</p>
+      <ul>
+        <li><a href="https://securitylab.amnesty.org/get-help/" target="_blank"
+          rel="noopener">Amnesty International Security Lab</a></li>
+        <li><a href="https://www.accessnow.org/help/" target="_blank"
+          rel="noopener">Access Now Digital Security Helpline</a>
+          (help@accessnow.org, 24/7, free)</li>
+      </ul>
+      <p class="hint">Give the customer the report, keep the phone as-is, and
+        let them contact one of these from a different device.</p>
+    </div>
+
+    <div id="ts-results" class="card" hidden>
+      <div class="advtop">
+        <h2>Findings <span class="count" id="ts-n">0</span></h2>
+        <label class="opt small"><input type="checkbox" id="ts-showinfo" checked>
+          Show info items</label>
+      </div>
+      <p class="hint">High risk is ticked for removal; medium is left for you to
+        decide with the customer. “Customer's own” keeps an item the
+        customer recognises, and the report shows it was checked with them.</p>
+      <div id="ts-table" class="findings"></div>
+      <div class="sortbar">
+        <span id="ts-vt" class="hint grow"></span>
+        <button id="ts-rescan">Re-scan</button>
+        <button id="ts-clean" class="danger" disabled>Clean selected</button>
+      </div>
+    </div>
+
+    <div id="ts-after" class="card" hidden>
+      <h2>Report</h2>
+      <p class="hint">Give the customer a copy. It lists what was checked, what
+        was found and what was done. Nothing is kept on the server.</p>
+      <div class="sortbar">
+        <button id="ts-download" class="primary">Download report</button>
+        <button id="ts-print">Print / save as PDF</button>
+      </div>
+      <details class="help wide">
+        <summary>What was checked, and the limits</summary>
+        <ul id="ts-checked" class="hint"></ul>
+        <ul id="ts-limits" class="hint"></ul>
+      </details>
+      <h3>Also check with the customer</h3>
+      <ul id="ts-checklist" class="checklist"></ul>
+      <h3>Actions taken</h3>
+      <ul id="ts-log" class="hint"><li>None yet.</li></ul>
+    </div>
+  </section>
+
+  <section data-step="ios" hidden>
+    <div class="advtop">
+      <h1>iPhone security check</h1>
+      <button id="ios-back" class="primary">← Back</button>
+    </div>
+    <p class="hint">A web page can't talk to an iPhone directly, so a small
+      helper on this computer does it. Everything stays on this computer.</p>
+
+    <div id="ios-helper" class="card">
+      <h2>iOS helper <span id="ios-hstate" class="tag">checking…</span></h2>
+      <div id="ios-missing" hidden>
+        <p>The <b>SOS iOS Helper</b> isn't running on this computer. Install it
+          once; after that this page finds it by itself — no refresh needed.</p>
+        <div class="sortbar">
+          <a id="ios-dl" class="button primary" href="#">Download for Windows</a>
+          <a id="ios-dl-mac" class="button" href="#" target="_blank" rel="noopener">Mac instructions</a>
+        </div>
+        <p class="hint">It also needs Apple's device drivers: the <b>Apple
+          Devices</b> app from the Microsoft Store, or iTunes. The installer
+          offers them if they're missing. If Chrome asks to let this site
+          “access other apps and services on this device” or “devices on your
+          local network”, click <b>Allow</b> — that is the helper.</p>
+        <button id="ios-look" class="small">Look for a plugged-in iPhone</button>
+      </div>
+      <div id="ios-outdated" class="status error" hidden>This helper is out of
+        date. <a id="ios-update" href="#">Download the update</a>, run it, and
+        this page reconnects by itself.</div>
+      <div id="ios-device" hidden>
+        <p id="ios-dtext" class="phone"></p>
+        <div id="ios-ask" class="status ask" hidden></div>
+        <div class="sortbar">
+          <button id="ios-quick" class="primary" disabled>Quick scan</button>
+          <button id="ios-deep" disabled>Deep scan (MVT, 10–30 min)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="ios-deepcard" class="card progress" hidden>
+      <h2>Deep scan</h2>
+      <div class="pbar"><div id="ios-pbar"></div></div>
+      <p id="ios-ptext" class="hint"></p>
+      <div id="ios-pw" hidden>
+        <p>This iPhone already has a password on its encrypted backups. Ask the
+          customer for it (it is not the passcode).</p>
+        <div class="cmdrow">
+          <input id="ios-pwin" type="password" autocomplete="off" placeholder="Backup password">
+          <button id="ios-pwgo" class="primary">Continue</button>
+        </div>
+      </div>
+      <button id="ios-cancel" class="small danger">Cancel deep scan</button>
+    </div>
+
+    <div id="ios-verdict" class="verdict" hidden></div>
+    <div id="ios-critical" class="card critical" hidden>
+      <h2>Possible mercenary spyware: hands off</h2>
+      <p>Don't erase, restore or update this iPhone. Refer the customer to the
+        <a href="https://securitylab.amnesty.org/get-help/" target="_blank" rel="noopener">Amnesty
+        International Security Lab</a> or the
+        <a href="https://www.accessnow.org/help/" target="_blank" rel="noopener">Access Now
+        Digital Security Helpline</a> (help@accessnow.org), from a different device.</p>
+    </div>
+    <div id="ios-results" class="card" hidden>
+      <h2>Findings <span class="count" id="ios-n">0</span></h2>
+      <p class="hint">iPhone fixes are done on the phone itself — each row says
+        where. Re-run the quick scan afterwards to confirm.</p>
+      <div id="ios-safety" class="status ask" hidden><b>Before removing
+        anything:</b> removing this may alert whoever installed it. If the
+        customer may be at risk from that person, stop and refer them to a
+        support service first — in Australia 1800RESPECT (1800 737 732, 24/7),
+        or 000 in an emergency. Download the report first: removing also
+        removes the evidence.</div>
+      <div id="ios-table" class="findings"></div>
+    </div>
+    <div id="ios-after" class="card" hidden>
+      <h2>Report</h2>
+      <div class="sortbar">
+        <button id="ios-download" class="primary">Download report</button>
+        <button id="ios-print">Print / save as PDF</button>
+      </div>
+      <h3>Also check with the customer</h3>
+      <ul id="ios-checklist" class="checklist"></ul>
+    </div>
+  </section>
+
   <!-- Hidden: Ctrl+Shift+E shows it. Outside the steps so it works with no
        phone connected; with Advanced open it sits at the bottom of it. -->
   <div class="card" id="sorter" hidden>
@@ -271,6 +442,26 @@
   <div class="actions">
     <button id="known-no">Keep all</button>
     <button id="known-yes" class="danger">Remove ticked</button>
+  </div>
+</dialog>
+
+<dialog id="safety">
+  <h2>Before removing anything</h2>
+  <p><b>Removing this may alert whoever installed it. If the customer may be at
+    risk from that person, stop and refer them to a support service first.</b></p>
+  <ul class="hint">
+    <li>Australia: <b>1800RESPECT</b> — 1800 737 732, free, 24/7. In an
+      emergency, <b>000</b>. The eSafety Commissioner (esafety.gov.au) has guides
+      on tech-based abuse.</li>
+    <li>Removing an app also removes evidence. If the customer may go to the
+      police, save the report first — it records what was found.</li>
+    <li>Ask the customer, privately, whether it's safe to remove now.</li>
+  </ul>
+  <p class="hint">About to clean <b id="safety-n">0</b> app(s): <span id="safety-list"></span></p>
+  <div class="actions">
+    <button id="safety-report">Save report first</button>
+    <button id="safety-skip">Skip</button>
+    <button id="safety-go" class="danger">Proceed</button>
   </div>
 </dialog>
 

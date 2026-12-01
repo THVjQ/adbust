@@ -10,3 +10,9 @@ web/client/node_modules/
 web/data/
 web/helper/build/
 web/static/*.map
+
+# ios helper
+ios-helper/build/
+ios-helper/dist/
+ios-helper/.venv-build/
+web/client/test/*.html

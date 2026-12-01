@@ -1,0 +1,24 @@
+# Web version tests: the server (Python) and the security-check engine (Node).
+# The desktop GUI tests need a display and aren't run here.
+name: web
+
+on:
+  push:
+    paths: ["web/**", "tests/**", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: python -m unittest tests.test_web_server tests.test_threatscan_server -v
+      - run: cd web/client && npm ci && npm test
+      - name: Bundle is up to date
+        run: |
+          cd web/client && npm run build
+          git diff --exit-code -- ../static/app.js || { echo "static/app.js is stale: run npm run build"; exit 1; }
