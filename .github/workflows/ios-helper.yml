@@ -10,6 +10,7 @@ name: iOS helper
 
 on:
   push:
+    branches: ["**"]
     paths: ["ios-helper/**", ".github/workflows/ios-helper.yml"]
     tags: ["ios-helper-v*"]
   workflow_dispatch:
