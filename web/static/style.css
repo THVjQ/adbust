@@ -259,3 +259,10 @@ label.opt.small { font-size: 13px; padding: 2px; }
 .checklist { list-style: none; padding-left: 0; }
 .checklist .opt { align-items: flex-start; }
 .checklist .opt input { margin-top: 2px; }
+
+/* Security check is still in testing */
+.beta { display: inline-block; vertical-align: middle; font-size: 11px; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 10px;
+  background: var(--warn); color: #2a1d00; }
+.beta-note { border-left: 4px solid var(--warn); border-radius: 8px; padding: 8px 12px;
+  margin: 0 0 12px; background: rgba(232, 176, 75, .12); }

@@ -6,13 +6,13 @@
 <title>adbust</title>
 <meta name="description" content="Find and remove the app that keeps popping up ads on an Android phone, from your browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324435C'/%3E%3Cpath d='M9 22 16 8l7 14M12 17h8' stroke='%2393C5E6' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header>
   <div class="brand"><strong>adbust</strong><span>remove popup &amp; adware apps</span></div>
   <div class="head-right" style="display:flex;align-items:center;gap:14px;flex-wrap:nowrap">
-    <span id="ios-badge" data-protection class="badge ok" hidden title="The SOS iOS Helper on this computer is running">iOS helper connected</span>
+    <span id="ios-badge" class="badge ok" hidden title="The SOS iOS Helper on this computer is running">iOS helper connected</span>
     <div id="phone" class="phone"></div>
     <button id="advanced" class="small" hidden>Advanced</button>
   </div>
@@ -54,7 +54,7 @@
     </details>
   </section>
 
-  <div id="ios-banner" data-protection class="banner" hidden>
+  <div id="ios-banner" class="banner" hidden>
     <span id="ios-banner-text">iPhone detected. Install the SOS iOS Helper to scan it.</span>
     <button id="ios-banner-go" class="primary small">Scan iPhone</button>
   </div>
@@ -71,8 +71,8 @@
     <button id="connect" class="primary big">Connect phone</button>
     <p class="hint">Only needed the first time. After that, plugging the phone
       in is enough.</p>
-    <p class="iphone-link" data-protection>Checking an <b>iPhone</b> for spyware instead?
-      <button id="ios-open" class="small">iPhone security check</button></p>
+    <p class="iphone-link">Checking an <b>iPhone</b> for spyware instead?
+      <button id="ios-open" class="small">iPhone security check</button> <span class="beta">Testing</span></p>
     <details class="help">
       <summary>Phone not in the list?</summary>
       <ul>
@@ -98,9 +98,9 @@
   <div id="status" class="status" data-step="connect work main" hidden></div>
 
   <section data-step="main" hidden>
-    <div class="card threatcard" data-protection>
+    <div class="card threatcard">
       <div>
-        <h2>Security check: stalkerware &amp; spyware</h2>
+        <h2>Security check: stalkerware &amp; spyware <span class="beta">Testing</span></h2>
         <p class="hint">Checks every app against the public stalkerware and
           spyware lists, and for the red flags they share (hidden icon,
           accessibility or admin access, installed outside the Play Store).
@@ -220,9 +220,10 @@
 
   <section data-step="threat" hidden>
     <div class="advtop">
-      <h1>Security check</h1>
+      <h1>Security check <span class="beta">Testing</span></h1>
       <button id="ts-back" class="primary">← Back to apps</button>
     </div>
+    <p class="beta-note">This check is new and still being tested. It can miss things or flag apps that are fine, so treat the results as a guide.</p>
     <p class="hint" id="ts-intel">Loading the stalkerware and spyware lists…</p>
 
     <div id="ts-progress" class="card progress" hidden>
@@ -287,9 +288,10 @@
 
   <section data-step="ios" hidden>
     <div class="advtop">
-      <h1>iPhone security check</h1>
+      <h1>iPhone security check <span class="beta">Testing</span></h1>
       <button id="ios-back" class="primary">← Back</button>
     </div>
+    <p class="beta-note">This check is new and still being tested. It can miss things or flag apps that are fine, so treat the results as a guide.</p>
     <p class="hint">A web page can't talk to an iPhone directly, so a small
       helper on this computer does it. Everything stays on this computer.</p>
 

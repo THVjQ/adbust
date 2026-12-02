@@ -612,7 +612,7 @@ function back() {
 }
 
 export function onPhoneConnected() {
-  if (!ctx) return; // not on /Protection
+  if (!ctx) return; // not initialised yet
   // A different phone means a different scan.
   Object.assign(ts, { snap: null, result: null, findings: [], gen: ts.gen + 1,
     running: false, vtNote: "", when: null, actions: [] });

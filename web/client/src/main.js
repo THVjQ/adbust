@@ -12,7 +12,6 @@ import { ReadableStream } from "@yume-chan/stream-extra";
 import { initThreat, onPhoneConnected, onPhoneDisconnected } from "./threat/ui.js";
 
 const HELPER = "/data/local/tmp/adbust-applist.dex";
-const PROTECTION = /^\/protection$/i.test(location.pathname);
 const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
 
 // Activity class fragments that belong to ad SDKs (same list as adbust.py).
@@ -1384,16 +1383,10 @@ function init() {
     refreshRunning();
   });
 
-  // The Security check only exists at /Protection (unlisted). On the normal
-  // page its entry points are removed and it never touches localhost.
-  if (PROTECTION) {
-    initThreat({
-      sh, pushHelper, HELPER, state, showStep, renderBar, track, clientId,
-      phoneInfo: () => state.phoneInfo,
-    });
-  } else {
-    document.querySelectorAll("[data-protection]").forEach((n) => n.remove());
-  }
+  initThreat({
+    sh, pushHelper, HELPER, state, showStep, renderBar, track, clientId,
+    phoneInfo: () => state.phoneInfo,
+  });
 
   // After the first time, plugging the phone in is enough.
   navigator.usb.addEventListener("connect", () => setTimeout(autoConnect, 500));
