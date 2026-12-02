@@ -4,6 +4,7 @@
     python sos_ios_helper.py --run pymobiledevice3 usbmux list
     python sos_ios_helper.py --run mvt-ios download-iocs
     python sos_ios_helper.py --version
+    python sos_ios_helper.py --selftest     # bundled pieces load (CI smoke test)
 
 `--run` exists for the frozen (PyInstaller) build, which has no separate
 pymobiledevice3 / mvt-ios executables: the helper re-runs itself to call the
@@ -41,6 +42,25 @@ def run_tool(tool, args):
     return main()
 
 
+def selftest():
+    """Checks the parts of a frozen build that only load on demand."""
+    import tempfile
+    from pathlib import Path
+    import pillow_heif
+    from PIL import Image
+    import pyiosbackup  # noqa: F401  (reads iPhone backups)
+    from soshelper.transfer import to_jpeg
+    pillow_heif.register_heif_opener()
+    d = Path(tempfile.mkdtemp())
+    Image.new("RGB", (40, 30), (10, 120, 200)).save(d / "t.heic")
+    jpg = to_jpeg(d / "t.heic")
+    if not jpg or jpg[:3] != b"\xff\xd8\xff":
+        print("selftest FAILED: HEIC -> JPEG", file=sys.stderr)
+        return 1
+    print("selftest ok", flush=True)
+    return 0
+
+
 def main():
     args = sys.argv[1:]
     if args[:1] == ["--run"] and len(args) >= 2:
@@ -49,6 +69,9 @@ def main():
     if args[:1] == ["--version"]:
         print(VERSION)
         return
+    if args[:1] == ["--selftest"]:
+        _reattach_stdio()
+        sys.exit(selftest())
     from soshelper.server import data_dir, serve
     if sys.stdout is None or sys.stderr is None:   # windowed build
         log = open(data_dir() / "helper.log", "a", encoding="utf-8", buffering=1)

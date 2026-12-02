@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "Browser client for adbust web; bundles to ../static/app.js",
   "scripts": {
-    "test": "node --test test/threat.test.mjs",
-    "build": "esbuild src/main.js --bundle --format=esm --target=chrome110 --minify --outfile=../static/app.js"
+    "test": "node --test test/*.test.mjs",
+    "build": "esbuild src/main.js --bundle --format=esm --target=chrome110 --minify --outfile=../static/app.js && esbuild src/data/main.js --bundle --format=esm --target=chrome110,safari15 --minify --outfile=../static/data.js"
   },
   "author": "",
   "license": "MIT",
@@ -13,7 +13,8 @@
     "@yume-chan/adb-credential-web": "^2.1.0",
     "@yume-chan/adb-daemon-webusb": "^2.3.2",
     "@yume-chan/stream-extra": "^2.6.1",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "qrcode-generator": "^1.4.4"
   },
   "private": true,
   "type": "module"

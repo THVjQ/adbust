@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
+      - run: pip install pillow==13.0.0 pillow-heif==1.9.0
       - run: python -m unittest discover -s ios-helper/tests -v
 
   windows:
@@ -62,6 +63,10 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList "--run","mvt-ios","version" -NoNewWindow -Wait -PassThru -RedirectStandardOutput mvt.txt -RedirectStandardError mvt-err.txt
           Get-Content mvt.txt, mvt-err.txt
           if ($p.ExitCode -ne 0) { throw "mvt-ios inside the build failed" }
+          # Data transfer: HEIC -> JPEG and the backup reader are bundled.
+          $p = Start-Process -FilePath $exe -ArgumentList "--selftest" -NoNewWindow -Wait -PassThru -RedirectStandardOutput st.txt -RedirectStandardError st-err.txt
+          Get-Content st.txt, st-err.txt
+          if ($p.ExitCode -ne 0) { throw "selftest inside the build failed" }
           # Server: starts, answers /health, refuses other websites.
           $env:SOS_HELPER_DATA = "$PWD\smoke-data"
           $srv = Start-Process -FilePath $exe -PassThru
@@ -96,4 +101,4 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/ios-helper-v')
         env: { GH_TOKEN: "${{ github.token }}" }
         shell: pwsh
-        run: gh release create $env:GITHUB_REF_NAME ios-helper/dist/SOS-iOS-Helper-Setup.exe --title "SOS iOS Helper $env:HELPER_VERSION" --notes "Windows installer for the iPhone security check."
+        run: gh release create $env:GITHUB_REF_NAME ios-helper/dist/SOS-iOS-Helper-Setup.exe --title "SOS iOS Helper $env:HELPER_VERSION" --notes "Windows installer for the adbust iPhone security check and phone data transfer."

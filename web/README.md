@@ -118,6 +118,55 @@ python -m unittest tests.test_threatscan_server tests.test_web_server
 python -m unittest discover -s ios-helper/tests
 ```
 
+## Data transfer (`/data`, unlisted, in testing)
+
+**https://adb.thvjq.com.au/data** copies a customer's data from an old phone
+to a new one, or to a USB drive. Nothing on the main page links to it
+(`noindex`). Code: `client/src/data/`, page `static/data.html`.
+
+| from \ to | Android (USB) | iPhone (QR + Wi-Fi) | USB drive / folder |
+|---|---|---|---|
+| **Android** (WebUSB) | photos, music, files, contacts (added directly), texts + calls (via SMS Backup & Restore), calendar (.ics), apps (APKs) | photos/videos into Photos, contacts, calendar; music/files into Files; texts as a readable copy | everything, readable |
+| **iPhone** (helper) | photos (HEIC kept on Android 10+), contacts, iMessages/texts + calls (SMS Backup & Restore), calendar, app list | **whole-iPhone copy** (backup → restore) or photos/contacts/calendar | photos as JPG, contacts .vcf/.csv, messages as web pages with their photos, calls, calendar, app list |
+
+How each part works:
+- **Android** is read and written over WebUSB with the phone's own tools:
+  `find`/`stat` + adb sync for files (dates kept, hidden and `Android/` app
+  folders skipped, files already on the target skipped so a re-run is safe),
+  `content` for contacts (as vCards), SMS, call log and calendar. Contacts are
+  added on the new phone by `DataTool` in the helper dex (`helper/src/DataTool.java`),
+  falling back to a .vcf in Download. Android only lets the default SMS app
+  write texts, so they go in as an **SMS Backup & Restore** XML (plus a
+  readable copy in Documents). Contacts/calendars that live in a Google
+  account aren't copied Android → Android: they come back by signing in.
+- **iPhone as the source** goes through the SOS iOS Helper ≥ 1.1.0
+  (`ios-helper/`): photos straight off the phone (AFC), and contacts,
+  messages, calls and calendar from an encrypted backup it makes and deletes.
+- **iPhone as the target** needs no helper and no cable: the PC shows a QR
+  code; the iPhone opens `/data?r=<room>#<key>` in Safari and pulls items in
+  batches, saving them with the share sheet ("Save N Images"), or iOS's own
+  "Add All Contacts"/"Add All" screens. The PC and iPhone connect directly
+  with WebRTC over the shop Wi-Fi; if that fails (guest Wi-Fi isolation) the
+  data goes through the server's relay instead. Either way it's AES-GCM
+  encrypted in the browser with a key that is only in the QR's `#fragment`,
+  which browsers never send to a server. The relay (`/api/xfer`, `Relay` in
+  `server.py`) only keeps opaque blobs in memory, ≤ 8 MB per box and 192 MB
+  overall, and forgets a room after 30 idle minutes.
+- **USB drive / folder** uses Chrome's folder picker (File System Access API)
+  and writes normal files plus a `READ ME.html`.
+- **iPhone → iPhone** offers the whole-phone copy (helper backup of the old
+  one, restored onto the new one, like Finder does). The new iPhone's
+  contents are replaced; Find My must be off on it.
+
+WhatsApp, authenticator apps, banking apps and eSIMs can't be moved by any
+tool like this; the page ends with a checklist for those.
+
+Tests: `npm test` in `client/` (formats, parsing, what-goes-where),
+`tests/test_data_server.py` (page + relay), `ios-helper/tests/test_transfer.py`
+(backup readers on synthetic iOS databases, export and clone jobs). The
+whole flow was run in headless Chromium against simulated phones; **not yet on
+real phones.**
+
 ## Run locally
 
 ```

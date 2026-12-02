@@ -8,6 +8,11 @@
     POST /ios/scan/deep     encrypted backup + MVT; -> {job}
     GET  /ios/job/<id>      progress / result
     POST /ios/job/<id>/cancel
+    GET  /ios/devices       every connected iPhone, each with its own state
+    POST /data/export       copy things off an iPhone (see transfer.py) -> {job}
+    POST /data/clone        old iPhone -> new iPhone (backup + restore) -> {job}
+    GET  /data/job/<id>/file/<i>[?jpg=1]   one exported file
+    POST /data/job/<id>/done               delete the export now
 
 Who may call it:
 * It listens on 127.0.0.1 only.
@@ -36,6 +41,7 @@ from pathlib import Path
 from . import VERSION
 from .device import Device, DeviceError, Mvt, Tools
 from .scan import analyse, mvt_findings
+from .transfer import DataJobs, to_jpeg
 
 PORT = int(os.environ.get("SOS_HELPER_PORT", "47320"))
 DEFAULT_ORIGINS = [
@@ -120,6 +126,8 @@ class Helper:
         self.lock = threading.Lock()
         self.work = root / "work"
         self.min_free_gb = MIN_FREE_GB
+        self.poll_s = 10
+        self.data = DataJobs(self)
         # Anything left from a crash is customer data: delete on start.
         shutil.rmtree(self.work, ignore_errors=True)
 
@@ -147,6 +155,22 @@ class Helper:
             out.update(state=e.code, message=str(e))
         out["device"] = d
         return out
+
+    def devices(self):
+        """Every iPhone on USB, each with its own state (ready/trust/locked…)."""
+        out = []
+        for d in self.device.list():
+            try:
+                info = self.device.info(d["udid"])
+                d.update(name=info.get("DeviceName", d.get("name", "")),
+                         model=info.get("ProductType", d.get("model", "")),
+                         ios=info.get("ProductVersion", d.get("ios", "")),
+                         state="ready", message="")
+            except DeviceError as e:
+                d.update(state=e.code, message=str(e))
+            out.append(d)
+        return {"version": VERSION, "devices": out,
+                "busy": any(j.state == "running" for j in self.jobs.values())}
 
     def _udid(self, body):
         udid = str(body.get("udid") or "")
@@ -214,6 +238,7 @@ class Helper:
         mvt = self.mvt_factory(Tools({"MVT_DATA_FOLDER": str(self.root / "mvt")}))
         work = Path(tempfile.mkdtemp(prefix="deep-", dir=self._workdir()))
         enabled_by_us = ""
+        finished = False
 
         def stage(text, progress=None, ask=""):
             if job.cancel.is_set():
@@ -279,7 +304,7 @@ class Helper:
             res["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             job.result = res
             job.progress = 98
-            job.state = "done"
+            finished = True
         except DeviceError as e:
             job.state = "cancelled" if e.code == "cancelled" or job.cancel.is_set() \
                 else "error"
@@ -302,9 +327,12 @@ class Helper:
                     job.message = (job.message + " " + note).strip()
             shutil.rmtree(work, ignore_errors=True)
             job.ask = ""
-            if job.state == "done":
+            # "done" only after encryption is back off: the page stops
+            # polling (and stops showing "enter the passcode") once it sees it.
+            if finished:
                 job.progress = 100
                 job.stage = "Done."
+                job.state = "done"
 
     def _workdir(self):
         self.work.mkdir(parents=True, exist_ok=True)
@@ -384,6 +412,35 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("body must be an object")
         return doc
 
+    def _file(self, jid, i, jpg):
+        path = self.helper.data.file(jid, i)
+        if path is None or not path.is_file():
+            return self._send({"error": "no such file"}, HTTPStatus.NOT_FOUND)
+        name = path.name
+        data = None
+        if jpg and path.suffix.lower() in (".heic", ".heif"):
+            data = to_jpeg(path)
+            if data is not None:
+                name = path.stem + ".jpg"
+        size = len(data) if data is not None else path.stat().st_size
+        self.send_response(HTTPStatus.OK)
+        self._cors()
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(size))
+        self.send_header("X-File-Name", re.sub(r"[^\x20-\x7e]", "_", name))
+        self.send_header("Access-Control-Expose-Headers", "X-File-Name, Content-Length")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if data is not None:
+            self.wfile.write(data)
+            return
+        with open(path, "rb") as f:
+            while True:
+                chunk = f.read(1024 * 1024)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+
     # ------------------------------------------------------------ verbs
     def do_OPTIONS(self):
         if not self._host_ok() or not self._origin_ok():
@@ -404,6 +461,19 @@ class Handler(BaseHTTPRequestHandler):
             if self._gate(token=False):
                 self._send(self.helper.status())
             return
+        if path == "/ios/devices":
+            if not self._gate():
+                return
+            try:
+                return self._send(self.helper.devices())
+            except DeviceError as e:
+                return self._send({"error": str(e), "code": e.code,
+                                   "devices": []}, HTTPStatus.OK)
+        m = re.fullmatch(r"/data/job/([0-9a-f]{12})/file/(\d+)", path)
+        if m:
+            if not self._gate():
+                return
+            return self._file(m.group(1), int(m.group(2)), "jpg=1" in self.path)
         m = re.fullmatch(r"/ios/job/([0-9a-f]{12})", path)
         if m:
             if not self._gate():
@@ -433,6 +503,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(self.helper.quick(body))
             if path == "/ios/scan/deep":
                 return self._send({"job": self.helper.start_deep(body).id})
+            if path == "/data/export":
+                return self._send({"job": self.helper.data.start_export(body).id})
+            if path == "/data/clone":
+                return self._send({"job": self.helper.data.start_clone(body).id})
+            m = re.fullmatch(r"/data/job/([0-9a-f]{12})/done", path)
+            if m:
+                return self._send({"ok": self.helper.data.done(m.group(1))})
             m = re.fullmatch(r"/ios/job/([0-9a-f]{12})/cancel", path)
             if m:
                 job = self.helper.cancel(m.group(1))

@@ -31,7 +31,7 @@ function setToken(t) {
 
 let memToken = "";
 
-async function call(path, { method = "GET", body, timeout = 4000 } = {}) {
+export async function call(path, { method = "GET", body, timeout = 4000 } = {}) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeout);
   const headers = {};
@@ -70,7 +70,7 @@ async function ensureToken() {
 }
 
 // Token-gated call that re-handshakes once if the helper was reinstalled.
-async function authed(path, opts) {
+export async function authed(path, opts) {
   await ensureToken();
   try {
     return await call(path, opts);
@@ -142,4 +142,22 @@ export async function lookForIphone() {
   } catch {
     return false;
   }
+}
+
+/** Token-gated GET returning the raw Response (for streaming exported files). */
+export async function rawFetch(path, { signal } = {}) {
+  await ensureToken();
+  const go = () => fetch(HELPER_URL + path, {
+    headers: { "X-Helper-Token": memToken || getToken() }, cache: "no-store", signal,
+    targetAddressSpace: "loopback",
+  });
+  let res = await go();
+  if (res.status === 401) {
+    memToken = "";
+    setToken("");
+    await ensureToken();
+    res = await go();
+  }
+  if (!res.ok) throw new Error(`helper said ${res.status}`);
+  return res;
 }

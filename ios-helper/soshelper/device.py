@@ -47,6 +47,10 @@ ERRORS = [
     ("InvalidHostIDError", "trust",
      "This computer's trust was removed. Unlock the iPhone and tap Trust."),
     ("NoDeviceConnectedError", "none", "No iPhone found. Check the cable."),
+    ("Find My", "findmy", "Turn off Find My on the new iPhone first: Settings → "
+     "[name] → Find My → Find My iPhone → off."),
+    ("FMiP", "findmy", "Turn off Find My on the new iPhone first: Settings → "
+     "[name] → Find My → Find My iPhone → off."),
     ("ConnectionFailedToUsbmuxdError", "tool",
      "Apple Mobile Device Support isn't running. Install the Apple Devices "
      "app (or iTunes) and plug the iPhone in again."),
@@ -229,6 +233,32 @@ class Device:
                 on_percent(min(100.0, float(m.group(1))))
         self._pmd(["backup2", "backup", "--full", str(directory)], udid,
                   timeout=4 * 3600, on_line=line, want_json=False)
+
+    # ------------------------------------------------------------ data transfer
+    def afc_ls(self, udid, path, recursive=True):
+        """Paths under /var/mobile/Media/<path> (files and folders)."""
+        out = self._pmd(["afc", "ls"] + (["-r"] if recursive else []) + [path],
+                        udid, timeout=600, want_json=False)
+        return [l.strip() for l in out.splitlines() if l.strip()]
+
+    def afc_pull(self, udid, remote, local, on_line=None):
+        """Copy a file or folder off the iPhone (keeps modification times)."""
+        self._pmd(["afc", "pull", "--ignore-errors", remote, str(local)], udid,
+                  timeout=6 * 3600, on_line=on_line or (lambda s: None),
+                  want_json=False)
+
+    def restore(self, udid, directory, source, password, on_percent):
+        """Put a backup (made from iPhone `source`) onto iPhone `udid`."""
+        def line(s):
+            m = re.search(r"(\d{1,3}(?:\.\d+)?)%", s)
+            if m:
+                on_percent(min(100.0, float(m.group(1))))
+        args = ["backup2", "restore", "--system", "--reboot", "--settings",
+                "--source", source]
+        if password:
+            args += ["--password", password]
+        self._pmd(args + [str(directory)], udid, timeout=6 * 3600,
+                  on_line=line, want_json=False)
 
 
 class Mvt:

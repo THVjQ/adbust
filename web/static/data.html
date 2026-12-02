@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Phone data transfer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324435C'/%3E%3Cpath d='M8 12h13l-4-4M24 20H11l4 4' stroke='%2393C5E6' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="data.css?v=1">
+</head>
+<body>
+<header>
+  <div class="brand"><strong>adbust</strong><span>phone data transfer</span>
+    <span class="beta">Testing</span></div>
+  <div class="head-right"><span id="helper-badge" class="badge ok" hidden>iOS helper connected</span></div>
+</header>
+
+<main>
+  <!-- ======================================================== PC -->
+  <section data-pc id="pc">
+    <section id="nobrowser" class="card stop" hidden>
+      <h1>Use Chrome or Edge on a computer</h1>
+      <p>This needs a Windows, Mac or Linux computer with Chrome or Edge: they're the
+        browsers that can talk to phones over USB.</p>
+    </section>
+
+    <p class="beta-note">This tool is new and still being tested. Check the new phone
+      before the old one is wiped.</p>
+
+    <div class="pair">
+      <div class="card side" id="from">
+        <h2>1. Copy from <span class="muted">(old phone)</span></h2>
+        <div class="choices">
+          <button class="choice" data-kind="android">Android phone</button>
+          <button class="choice" data-kind="iphone">iPhone</button>
+        </div>
+        <div class="dev" hidden></div>
+      </div>
+      <div class="card side" id="to">
+        <h2>2. Copy to</h2>
+        <div class="choices">
+          <button class="choice" data-kind="android">Android phone</button>
+          <button class="choice" data-kind="iphone">iPhone</button>
+          <button class="choice" data-kind="folder">USB drive or folder</button>
+        </div>
+        <div class="dev" hidden></div>
+      </div>
+    </div>
+
+    <details class="help card">
+      <summary>Android phone not showing up?</summary>
+      <ul>
+        <li><b>Turn on USB debugging</b> on each Android phone: Settings → About phone →
+          (Software information →) tap <b>Build number</b> 7 times → back to Settings →
+          Developer options → <b>USB debugging</b> on.</li>
+        <li>Unlock the phone; when it asks "Allow USB debugging?", tick
+          <b>Always allow</b> and tap Allow.</li>
+        <li>Close anything else that talks to phones (Smart Switch, adb, Android Studio,
+          another tab with adbust open). Only one program can hold a phone.</li>
+        <li>Try another cable or USB port: some cables only charge.</li>
+        <li>Two Android phones can be plugged in at once: pick a different one on each side.</li>
+      </ul>
+    </details>
+
+    <div id="helper" class="card" hidden>
+      <h2>iPhones need the SOS iOS Helper</h2>
+      <p id="helper-text">A web page can't reach an iPhone, so a small program on this
+        computer does it. Install it once; this page finds it by itself.</p>
+      <p><a id="helper-dl" class="button primary" href="#">Download for Windows</a>
+        <button id="helper-retry" class="small">I've installed it</button></p>
+      <p class="hint">It also needs Apple's device drivers (the Apple Devices app from the
+        Microsoft Store, or iTunes); the installer offers them. If Chrome asks to let this
+        site reach "devices on your local network", click Allow — that's the helper.</p>
+    </div>
+
+    <div id="status" class="status"></div>
+
+    <div id="what" class="card" hidden>
+      <h2>3. What to copy</h2>
+      <div id="clone" class="clonebox" hidden>
+        <label class="row"><input type="radio" name="mode" value="clone" checked>
+          <span><b>Copy the whole iPhone</b> (recommended): everything, including texts,
+          WhatsApp, app logins, settings and passwords. Like restoring from a backup:
+          <b>whatever is on the new iPhone now is replaced.</b> Takes 20–60 min.</span></label>
+        <label class="row"><input type="radio" name="mode" value="pick">
+          <span>Choose items (photos, contacts, calendar) — doesn't replace anything.</span></label>
+      </div>
+      <div id="cats"></div>
+      <p class="hint" id="what-hint"></p>
+      <button id="start" class="primary big">Start copying</button>
+    </div>
+
+    <div id="prog" class="card progress" hidden>
+      <h2 id="prog-title">Copying…</h2>
+      <div class="pbar"><div id="pbar"></div></div>
+      <p id="prog-step" class="hint"></p>
+      <div id="prog-ask" class="status ask" hidden></div>
+      <ul id="results" class="results"></ul>
+      <button id="cancel" class="small danger">Stop</button>
+    </div>
+
+    <div id="qr" class="card" hidden>
+      <h2>4. On the iPhone: scan this with the Camera</h2>
+      <div class="qrwrap"><div id="qr-img"></div>
+        <ol class="hint">
+          <li>Connect the iPhone to the same Wi-Fi as this computer.</li>
+          <li>Open the Camera and point it at this code, then tap the link (it opens in Safari).</li>
+          <li>On the iPhone, tap each <b>Save</b> button. Photos go into the Photos app in batches.</li>
+        </ol></div>
+      <p id="qr-state" class="status">Waiting for the iPhone…</p>
+      <p id="qr-sent" class="hint"></p>
+      <button id="qr-finish" class="primary">Finished on the iPhone</button>
+    </div>
+
+    <div id="done" class="card" hidden>
+      <h2 id="done-title">Done</h2>
+      <ul id="done-results" class="results"></ul>
+      <h2>Also do these</h2>
+      <ul id="checklist" class="checklist"></ul>
+      <p><button id="report" class="primary">Download report</button>
+        <button id="again">Copy something else</button></p>
+    </div>
+  </section>
+
+  <!-- ======================================================== the phone receiving -->
+  <section id="rx" hidden>
+    <h1>Copy to this iPhone</h1>
+    <p id="rx-from" class="hint"></p>
+    <p class="beta-note">New and still being tested. Keep this page open and the
+      screen on until everything is saved.</p>
+    <div id="rx-status" class="status">Starting…</div>
+    <div id="rx-groups"></div>
+  </section>
+</main>
+
+<dialog id="pw">
+  <h2>Backup password</h2>
+  <p id="pw-text"></p>
+  <input id="pw-in" type="password" autocomplete="off" placeholder="iPhone backup password">
+  <p><button id="pw-go" class="primary">Continue</button>
+    <button id="pw-skip">Skip contacts, messages and calendar</button></p>
+</dialog>
+
+<dialog id="confirm-clone">
+  <h2>Replace everything on the new iPhone?</h2>
+  <p>The new iPhone (<b id="cc-to"></b>) will be wiped and filled with the old one's
+    data and settings. Anything already on it that isn't on the old iPhone is lost.</p>
+  <p>Before starting: on the <b>new</b> iPhone turn off Find My (Settings → [name] → Find My →
+    Find My iPhone), and make sure it has at least the same iOS version as the old one.</p>
+  <p><button id="cc-go" class="danger">Yes, replace it</button> <button id="cc-no">Cancel</button></p>
+</dialog>
+
+<script type="module" src="data.js"></script>
+</body>
+</html>

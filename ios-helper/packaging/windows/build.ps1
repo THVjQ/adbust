@@ -15,7 +15,7 @@ python -m venv .venv-build
 # files and lazily imported submodules (pymobiledevice3 and mvt have many).
 .\.venv-build\Scripts\pyinstaller --noconfirm --clean --onedir --windowed `
   --name "SOS iOS Helper" `
-  --collect-all pymobiledevice3 --collect-all mvt --collect-all pyiosbackup `
+  --collect-all pymobiledevice3 --collect-all mvt --collect-all pyiosbackup --collect-all pillow_heif `
   --collect-all iphone_backup_decrypt --collect-all tld --collect-data certifi `
   --collect-submodules soshelper `
   --distpath build\pyi --workpath build\pyi-work `

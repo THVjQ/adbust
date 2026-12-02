@@ -1,6 +1,7 @@
 # SOS iOS Helper
 
-Lets the adbust web page run the **iPhone security check**. A web page can't
+Lets the adbust web page run the **iPhone security check** and the
+**phone data transfer** (`/data`). A web page can't
 talk to an iPhone (there is no WebUSB route to iOS), so this small program
 runs on the shop PC, listens on **127.0.0.1:47320 only**, and does the
 iPhone work for the page. Everything stays on that PC.
@@ -35,6 +36,20 @@ It needs free disk space roughly the size of the phone's used storage
 Fixing things on an iPhone is done on the phone; the page says where for
 each finding.
 
+## Data transfer (1.1.0+)
+
+- **Copy off an iPhone** (`POST /data/export`): photos and videos straight
+  off the phone (AFC, dates kept; HEIC turned into JPEG on request with
+  `?jpg=1`), and contacts, messages (with their photos), call history,
+  calendar and the app list read out of an encrypted backup. Same password
+  handling as the deep scan. The backup is deleted as soon as it has been
+  read; the exported files are deleted when the page says it's finished, after
+  3 hours otherwise, and on start-up.
+- **Whole-iPhone copy** (`POST /data/clone`): encrypted backup of the old
+  iPhone restored onto the new one (replacing its contents). Refuses if the
+  new iPhone has an older iOS; Find My must be off on it. Encryption the
+  helper switched on is switched off again on both phones.
+
 ## API
 
 | | |
@@ -47,6 +62,11 @@ each finding.
 | `POST /ios/scan/deep` | `{udid?, password?}` → `{job}` |
 | `GET /ios/job/<id>` | `state` (running/done/error/cancelled/needs_password), `stage`, `progress`, `ask` (what to do on the phone), `result` |
 | `POST /ios/job/<id>/cancel` | |
+| `GET /ios/devices` | every iPhone on USB, each with its own state |
+| `POST /data/export` | `{udid, what:[photos, contacts, messages, calls, calendar, apps], password?}` → `{job}`; the job's `result` lists everything, each file with an index |
+| `GET /data/job/<id>/file/<i>[?jpg=1]` | one exported file |
+| `POST /data/job/<id>/done` | delete the export now |
+| `POST /data/clone` | `{from, to, password?}` → `{job}` |
 
 Who can call it: requests must come to `127.0.0.1`/`localhost` on our port
 (Host header, stops DNS rebinding), from an allowed **Origin**

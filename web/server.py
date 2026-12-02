@@ -57,7 +57,7 @@ MAX_BODY = 64 * 1024
 # Usage events the page may send. No IPs are kept for these; the client id is
 # a random per-browser id, so "people" means "different browsers".
 USAGE_EVENTS = ("visit", "connect", "remove", "protect", "sort",
-                "scan", "clean", "ios")
+                "scan", "clean", "ios", "transfer")
 MAX_USAGE_PER_CLIENT_DAY = 50
 
 
@@ -454,10 +454,107 @@ class VirusTotal:
         return {"enabled": True, **res}
 
 
+class Relay:
+    """Mailboxes for the data-transfer page (/data) and the phone it hands
+    things to. The PC page and the iPhone's Safari use them to set up a
+    direct Wi-Fi (WebRTC) link, and as a slow fallback path for the data
+    itself when that link can't be made.
+
+    Everything posted here is already encrypted in the browser with a key
+    that only travels in the QR code's #fragment, which browsers never send
+    to a server. This only ever sees opaque blobs, keeps them in memory, and
+    forgets a room 30 minutes after its last use.
+
+    Rooms have two sides, "a" (the PC) and "b" (the phone); each side reads
+    its own box and posts to the other's.
+    """
+
+    ROOM_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")
+    MAX_ROOMS = 200
+    MAX_MSG = 1024 * 1024          # one message (a relayed chunk is ~700 KB)
+    MAX_QUEUED = 8 * 1024 * 1024   # waiting in one box; the sender backs off
+    MAX_TOTAL = 192 * 1024 * 1024  # waiting across every room (memory guard)
+    IDLE = 30 * 60
+    NEW_PER_IP_HOUR = 60
+
+    def __init__(self):
+        self.rooms = {}            # id -> {"a": [..], "b": [..], "bytes": {..}, "seen": t}
+        self.cv = threading.Condition()
+        self.made = {}             # ip -> [timestamps]
+        self.total = 0
+
+    def _sweep(self, now):
+        for rid in [r for r, v in self.rooms.items() if now - v["seen"] > self.IDLE]:
+            self._drop(rid)
+
+    def _drop(self, rid):
+        room = self.rooms.pop(rid, None)
+        if room:
+            self.total -= room["bytes"]["a"] + room["bytes"]["b"]
+
+    def create(self, ip):
+        import secrets
+        now = time.time()
+        with self.cv:
+            self._sweep(now)
+            recent = [t for t in self.made.get(ip, []) if now - t < 3600]
+            if len(recent) >= self.NEW_PER_IP_HOUR or len(self.rooms) >= self.MAX_ROOMS:
+                return None
+            self.made[ip] = recent + [now]
+            if len(self.made) > 5000:
+                self.made.clear()
+            rid = secrets.token_urlsafe(16)
+            self.rooms[rid] = {"a": [], "b": [], "bytes": {"a": 0, "b": 0},
+                               "seen": now}
+            return rid
+
+    def post(self, rid, to, msg):
+        """False if the room is gone; None if the box is full (try later)."""
+        with self.cv:
+            room = self.rooms.get(rid)
+            if room is None:
+                return False
+            if (room["bytes"][to] + len(msg) > self.MAX_QUEUED
+                    or self.total + len(msg) > self.MAX_TOTAL):
+                return None
+            room[to].append(msg)
+            room["bytes"][to] += len(msg)
+            self.total += len(msg)
+            room["seen"] = time.time()
+            self.cv.notify_all()
+            return True
+
+    def take(self, rid, me, wait):
+        """Everything waiting for `me`, waiting up to `wait` s for something."""
+        end = time.time() + wait
+        with self.cv:
+            while True:
+                room = self.rooms.get(rid)
+                if room is None:
+                    return None
+                room["seen"] = time.time()
+                if room[me]:
+                    out, room[me] = room[me], []
+                    self.total -= room["bytes"][me]
+                    room["bytes"][me] = 0
+                    self.cv.notify_all()
+                    return out
+                left = end - time.time()
+                if left <= 0:
+                    return []
+                self.cv.wait(left)
+
+    def close(self, rid):
+        with self.cv:
+            self._drop(rid)
+            self.cv.notify_all()
+
+
 class Handler(SimpleHTTPRequestHandler):
     store = None
     intel = None
     vt = None
+    relay = None
 
     def __init__(self, *a, **k):
         super().__init__(*a, directory=str(STATIC), **k)
@@ -513,6 +610,20 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "bad request"},
                                   HTTPStatus.BAD_REQUEST)
             return self._json(self.vt.lookup(sha, client))
+        # The data-transfer page: unlisted, nothing on the main page links it.
+        if path.lower() in ("/data", "/data/"):
+            if path != "/data":
+                return self._redirect("/data" + (self.path[len(path):] or ""))
+            self.path = "/data.html" + self.path[len(path):]
+            return super().do_GET()
+        m = re.match(r"^/api/xfer/([A-Za-z0-9_-]{22})/(a|b)$", path)
+        if m:
+            w = re.search(r"[?&]wait=(\d+)", self.path)
+            got = self.relay.take(m.group(1), m.group(2),
+                                  min(int(w.group(1)) if w else 0, 25))
+            if got is None:
+                return self._json({"error": "gone"}, HTTPStatus.GONE)
+            return self._json({"msgs": got})
         # Old unlisted address of the Security check: it's on the main page now.
         if path.lower() in ("/protection", "/protection/"):
             self.send_response(HTTPStatus.MOVED_PERMANENTLY)
@@ -540,10 +651,44 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _redirect(self, where):
+        self.send_response(HTTPStatus.MOVED_PERMANENTLY)
+        self.send_header("Location", where)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _xfer_post(self, path):
+        if path == "/api/xfer":
+            rid = self.relay.create(self._ip())
+            if not rid:
+                return self._json({"error": "busy"},
+                                  HTTPStatus.TOO_MANY_REQUESTS)
+            return self._json({"room": rid})
+        m = re.match(r"^/api/xfer/([A-Za-z0-9_-]{22})/(a|b)(/close)?$", path)
+        if not m:
+            return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+        if m.group(3):
+            self.relay.close(m.group(1))
+            return self._json({"ok": True})
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > Relay.MAX_MSG:
+            return self._json({"error": "bad length"}, HTTPStatus.BAD_REQUEST)
+        msg = self.rfile.read(n).decode("ascii", "replace")
+        if not re.fullmatch(r"[A-Za-z0-9+/=_.-]+", msg):
+            return self._json({"error": "bad body"}, HTTPStatus.BAD_REQUEST)
+        ok = self.relay.post(m.group(1), m.group(2), msg)
+        if ok is False:
+            return self._json({"error": "gone"}, HTTPStatus.GONE)
+        if ok is None:
+            return self._json({"error": "full"}, HTTPStatus.TOO_MANY_REQUESTS)
+        return self._json({"ok": True})
+
     def do_POST(self):
         path = self.path.split("?", 1)[0]
         if path == "/api/usage":
             return self._usage()
+        if path.startswith("/api/xfer"):
+            return self._xfer_post(path)
         if path not in ("/api/removed", "/api/good"):
             return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
         try:
@@ -608,6 +753,7 @@ def main():
     Handler.intel = Intel(DATA)
     Handler.intel.maybe_refresh()
     Handler.vt = VirusTotal(Handler.store)
+    Handler.relay = Relay()
     Handler.extensions_map = {**Handler.extensions_map,
                               ".js": "text/javascript",
                               ".dex": "application/octet-stream"}
