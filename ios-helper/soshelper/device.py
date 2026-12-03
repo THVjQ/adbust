@@ -260,6 +260,43 @@ class Device:
         self._pmd(args + [str(directory)], udid, timeout=6 * 3600,
                   on_line=line, want_json=False)
 
+    # ------------------------------------------------------------ firmware restore
+    def recovery_info(self, udid):
+        """Best-effort: is the iPhone tied to an Apple ID (Activation Lock). A
+        locked, never-trusted iPhone may not answer, so it's unknown until the
+        Setup activation screen after an erase."""
+        try:
+            li = self.info(udid)
+        except DeviceError as e:
+            return {"known": False, "reason": e.code}
+        return {"known": True, "activation_state": li.get("ActivationState", ""),
+                "name": li.get("DeviceName", ""), "model": li.get("ProductType", ""),
+                "ios": li.get("ProductVersion", "")}
+
+    def enter_recovery(self, udid):
+        """Put the iPhone into recovery mode over USB (no buttons, no passcode)."""
+        self._pmd(["restore", "enter-recovery"], udid, timeout=90, want_json=False)
+
+    def exit_recovery(self, ident):
+        """Bring it back out of recovery (if the tech cancels before flashing)."""
+        self.tools.run("pymobiledevice3", ["restore", "exit-recovery", str(ident)], timeout=90)
+
+    def restore_firmware(self, ipsw, erase, on_percent, udid=None):
+        """Flash an IPSW. erase=False is an *update* install that keeps the data
+        partition (the tech must know the passcode); erase=True wipes it. Uses
+        idevicerestore, the standard tool for this (erase: -e, update: no flag).
+        The exact tool/flags are confirmed on a real iPhone before this ships;
+        the one call lives here so that's a one-line change."""
+        def line(s):
+            m = re.search(r"(\d{1,3}(?:\.\d+)?)%", s)
+            if m:
+                on_percent(min(100.0, float(m.group(1))))
+        args = (["-e"] if erase else []) + [str(ipsw)]
+        rc, out, err = self.tools.run("idevicerestore", args, timeout=6 * 3600, on_line=line)
+        if rc != 0:
+            raise DeviceError("error", (err or out or "restore failed").strip()[:300])
+        return out
+
 
 class Mvt:
     def __init__(self, tools=None, data_dir=None):

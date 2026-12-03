@@ -108,7 +108,7 @@ class Http(unittest.TestCase):
         # The home page links all three tools and the iOS helper download.
         _, _, home = self.call("/")
         for link in (b'href="/adware"', b'href="/security"', b'href="/data"',
-                     b"SOS-iOS-Helper-Setup.exe"):
+                     b'href="/restore"', b"SOS-iOS-Helper-Setup.exe"):
             self.assertIn(link, home)
         st, _, body = self.call("/adware")
         self.assertEqual(st, 200)
@@ -120,6 +120,10 @@ class Http(unittest.TestCase):
         self.assertIn(b"security.js", body)
         self.assertIn(b'id="ts-table"', body)
         self.assertIn(b'id="ios-quick"', body)
+        st, _, body = self.call("/restore")
+        self.assertEqual(st, 200)
+        self.assertIn(b"restore.js", body)
+        self.assertIn(b'data-mode="erase"', body)
 
     def test_trailing_slash_redirects(self):
         class NoRedirect(urllib.request.HTTPRedirectHandler):

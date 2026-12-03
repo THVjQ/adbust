@@ -297,3 +297,16 @@ a.tool svg { width: 48px; height: 48px; fill: none; stroke: var(--accent); strok
 .helper-dl .hint { margin: 0; }
 .helper-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .muted { color: var(--muted); font-weight: 400; font-size: 15px; }
+
+/* restore page + 4-up home grid */
+.tools.four { grid-template-columns: repeat(2, 1fr); }
+.home-page .tools { grid-template-columns: repeat(2, 1fr); }
+.choices-v { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+.choice-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  text-align: left; padding: 14px 16px; border-radius: 10px; background: var(--raised);
+  border: 1px solid var(--line); cursor: pointer; }
+.choice-row:hover { border-color: var(--accent); }
+.choice-row b { font-size: 16px; }
+.choice-row span { color: var(--muted); font-weight: 400; }
+.choice-row.danger-row:hover { border-color: var(--bad); }
+.dialog .opt, dialog .opt { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }

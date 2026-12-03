@@ -66,6 +66,8 @@ each finding.
 | `POST /data/export` | `{udid, what:[photos, contacts, messages, calls, calendar, apps], password?}` → `{job}`; the job's `result` lists everything, each file with an index |
 | `GET /data/job/<id>/file/<i>[?jpg=1]` | one exported file |
 | `GET /data/job/<id>/file/<i>?thumb=1` | small JPEG preview of an exported photo for the picker (1.2.0+; 204 for videos) |
+| `GET /ios/firmware?udid=` | the signed IPSW this iPhone would get (1.3.0+) |
+| `POST /ios/restore` | flash it: `{udid, mode: update\|erase}` → `{job}` (1.3.0+) |
 | `POST /data/job/<id>/done` | delete the export now |
 | `POST /data/clone` | `{from, to, password?}` → `{job}` |
 

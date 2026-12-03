@@ -11,6 +11,8 @@
     GET  /ios/devices       every connected iPhone, each with its own state
     POST /data/export       copy things off an iPhone (see transfer.py) -> {job}
     POST /data/clone        old iPhone -> new iPhone (backup + restore) -> {job}
+    GET  /ios/firmware      the signed IPSW this iPhone would get (?udid=)
+    POST /ios/restore       flash it: {udid, mode: update|erase} -> {job}
     GET  /data/job/<id>/file/<i>[?jpg=1]   one exported file
     GET  /data/job/<id>/file/<i>?thumb=1   a small JPEG preview of a photo (1.2.0+)
     POST /data/job/<id>/done               delete the export now
@@ -42,6 +44,7 @@ from pathlib import Path
 from . import VERSION
 from .device import Device, DeviceError, Mvt, Tools
 from .scan import analyse, mvt_findings
+from .restore import RestoreJobs
 from .transfer import DataJobs, thumbnail, to_jpeg
 
 PORT = int(os.environ.get("SOS_HELPER_PORT", "47320"))
@@ -129,6 +132,7 @@ class Helper:
         self.min_free_gb = MIN_FREE_GB
         self.poll_s = 10
         self.data = DataJobs(self)
+        self.restore = RestoreJobs(self)
         # Anything left from a crash is customer data: delete on start.
         shutil.rmtree(self.work, ignore_errors=True)
 
@@ -479,6 +483,18 @@ class Handler(BaseHTTPRequestHandler):
             except DeviceError as e:
                 return self._send({"error": str(e), "code": e.code,
                                    "devices": []}, HTTPStatus.OK)
+        if path == "/ios/firmware":
+            if not self._gate():
+                return
+            try:
+                q = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
+                return self._send(self.helper.restore.firmware_for({"udid": q.get("udid", "")}))
+            except DeviceError as e:
+                return self._send({"error": str(e), "code": e.code}, HTTPStatus.CONFLICT)
+        if path == "/ios/firmware/cache":
+            if not self._gate():
+                return
+            return self._send(self.helper.restore.cache_status())
         m = re.fullmatch(r"/data/job/([0-9a-f]{12})/file/(\d+)", path)
         if m:
             if not self._gate():
@@ -514,6 +530,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(self.helper.quick(body))
             if path == "/ios/scan/deep":
                 return self._send({"job": self.helper.start_deep(body).id})
+            if path == "/ios/restore":
+                return self._send({"job": self.helper.restore.start(body).id})
             if path == "/data/export":
                 return self._send({"job": self.helper.data.start_export(body).id})
             if path == "/data/clone":

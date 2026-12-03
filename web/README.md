@@ -25,6 +25,7 @@ and Firefox have no WebUSB, so on a Mac it has to be Chrome or Edge.
 | `/adware` | remove pop-up/adware apps (Android) | `client/src/main.js` → `static/app.js` |
 | `/security` | Security check, Android or iPhone (Testing) | `client/src/security.js` + `threat/` → `static/security.js` |
 | `/data` | phone data transfer (Testing) | `client/src/data/` → `static/data.js` |
+| `/restore` | reset/reinstall a locked iPhone (Testing) | `client/src/restore.js` → `static/restore.js` |
 
 `/Protection` (old address) redirects to `/security`.
 

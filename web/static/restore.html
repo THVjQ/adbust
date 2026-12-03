@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reset a locked iPhone · adbust</title>
+<meta name="description" content="Reinstall or erase a locked or disabled iPhone from the bench, keeping the data when the passcode is known.">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324435C'/%3E%3Crect x='11' y='4' width='10' height='24' rx='2' stroke='%2393C5E6' stroke-width='2' fill='none'/%3E%3Cpath d='M16 20l-3-3M16 20l3-3M16 20V9' stroke='%2393C5E6' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><a class="home" href="/" title="All tools">← <strong>adbust</strong></a><span>reset a locked iPhone</span>
+    <span class="beta">Testing</span></div>
+  <div class="head-right"><span id="ios-badge" class="badge ok" hidden>iOS helper connected</span></div>
+</header>
+
+<main>
+  <section data-step="mobile" class="card stop" hidden>
+    <h1>Open this on a computer</h1>
+    <p>Plug the iPhone into a <strong>Windows or Mac</strong> computer with a
+      cable and open this page there.</p>
+  </section>
+
+  <p class="beta-note">Brand new and <b>not yet tested on a real iPhone</b>.
+    Don't use it on a customer's phone until the shop has tried it on a spare.</p>
+
+  <div id="helper" class="card" hidden>
+    <h2>This needs the SOS iOS Helper</h2>
+    <p id="helper-text">A web page can't reach an iPhone, so a small program on
+      this computer does it. Install it once; this page finds it by itself.</p>
+    <p><a id="helper-dl" class="button primary" href="#">Download for Windows</a>
+      <a id="helper-dl-mac" class="button" href="#" target="_blank" rel="noopener">Mac</a>
+      <button id="helper-retry" class="small">I've installed it</button></p>
+  </div>
+
+  <div id="device" class="card" hidden>
+    <h2>iPhone <span id="dev-state" class="tag">looking…</span></h2>
+    <p id="dev-text" class="phone"></p>
+    <div id="dev-ask" class="status ask" hidden></div>
+    <p id="dev-fw" class="hint"></p>
+  </div>
+
+  <section id="choose" class="card" hidden>
+    <h2>What's wrong with it?</h2>
+    <div class="choices-v">
+      <button class="choice-row" data-mode="update">
+        <b>Locked out / won't start, and the passcode is known</b>
+        <span>Cracked or ghosting screen that locked it, "iPhone Unavailable", stuck on the Apple logo.
+          Reinstalls iOS and <b>keeps all the data</b>. The customer enters their passcode after.</span>
+      </button>
+      <button class="choice-row danger-row" data-mode="erase">
+        <b>Passcode not known — erase it</b>
+        <span>Wipes the iPhone and installs the latest iOS. <b>All data is lost.</b>
+          If Find My was on, the customer still needs their Apple ID afterwards.</span>
+      </button>
+    </div>
+    <p class="hint">Either way, if the iPhone can still be unlocked at all, take a backup first —
+      an update install can occasionally fail and force an erase.</p>
+  </section>
+
+  <div id="prog" class="card progress" hidden>
+    <h2 id="prog-title">Working…</h2>
+    <div class="pbar"><div id="pbar"></div></div>
+    <p id="prog-step" class="hint"></p>
+    <div id="prog-ask" class="status ask" hidden></div>
+    <button id="cancel" class="small danger">Cancel</button>
+  </div>
+
+  <div id="done" class="card" hidden>
+    <h2 id="done-title">Done</h2>
+    <p id="done-text"></p>
+    <p id="done-next" class="status ask" hidden></p>
+    <button id="again" class="primary">Another iPhone</button>
+  </div>
+</main>
+
+<dialog id="confirm">
+  <h2 id="confirm-title">Reinstall iOS?</h2>
+  <p id="confirm-text"></p>
+  <label class="opt"><input type="checkbox" id="confirm-ok"> <span id="confirm-check"></span></label>
+  <div class="actions">
+    <button id="confirm-cancel">Cancel</button>
+    <button id="confirm-go" class="danger" disabled>Start</button>
+  </div>
+</dialog>
+
+<footer>
+  <span>Firmware is downloaded from Apple and kept on this computer; nothing
+    from the iPhone is sent anywhere. This can't get past Activation Lock.</span>
+  <a href="https://github.com/THVjQ/adbust">source</a>
+</footer>
+<script type="module" src="restore.js"></script>
+</body>
+</html>
