@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device test · adbust</title>
+<meta name="description" content="After a repair, run every hardware check over USB and save a pass/fail report.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324435C'/%3E%3Cpath d='M9 16l5 5 9-11' stroke='%2393C5E6' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><a class="home" href="/" title="All tools">← <strong>adbust</strong></a><span>device test</span>
+    <span class="beta">Testing</span></div>
+  <div id="dev" class="phone"></div>
+</header>
+
+<main>
+  <section data-step="mobile" class="card stop" hidden>
+    <h1>Open this on a computer</h1>
+    <p>Plug the phone into a Windows, Mac or Linux computer with Chrome or Edge.</p>
+  </section>
+  <section data-step="browser" class="card stop" hidden>
+    <h1>Use Chrome or Edge</h1>
+    <p>This needs a browser that can talk to USB. Open it in Chrome or Edge.</p>
+  </section>
+
+  <section data-step="connect" class="card hero" hidden>
+    <h1>Test a repaired Android phone</h1>
+    <p class="beta-note">New and still being tested. It reads the phone's own
+      sensors over USB and builds a pass/fail report — nothing is changed on the phone.</p>
+    <ol class="steps">
+      <li>On the phone: <b>Settings → About phone → Software information</b>, tap <b>Build number</b> 7 times.</li>
+      <li><b>Developer options → USB debugging</b> on. Plug in, press the button, tap <b>Allow</b> on the phone.</li>
+    </ol>
+    <button id="connect" class="primary big">Connect phone</button>
+    <p class="hint">iPhone testing is coming separately.</p>
+  </section>
+
+  <div id="status" class="status" hidden></div>
+
+  <section data-step="run" hidden>
+    <div class="card">
+      <div class="who">
+        <label>Tech <input id="tech" type="text" autocomplete="off" placeholder="your name"></label>
+        <label>Ticket <input id="ticket" type="text" autocomplete="off" placeholder="optional"></label>
+        <button id="resweep" class="small">Re-read the phone</button>
+      </div>
+      <p class="hint">Auto checks are filled in from the phone. For the rest, do the check and tap
+        <b>Pass</b>, <b>Fail</b> or <b>skip</b>. Add a note if useful.</p>
+    </div>
+    <div id="tests"></div>
+    <div class="card verdictcard">
+      <div id="verdict" class="verdict"></div>
+      <div class="sortbar">
+        <button id="download" class="primary">Download report (JSON)</button>
+        <button id="print">Print / save as PDF</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="devtest.js"></script>
+</body>
+</html>

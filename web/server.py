@@ -60,7 +60,8 @@ USAGE_EVENTS = ("visit", "connect", "remove", "protect", "sort",
                 "scan", "clean", "ios", "transfer")
 MAX_USAGE_PER_CLIENT_DAY = 50
 PAGES = {"/adware": "/adware.html", "/security": "/security.html",
-         "/data": "/data.html", "/restore": "/restore.html"}
+         "/data": "/data.html", "/restore": "/restore.html",
+         "/devtest": "/devtest.html"}
 _ASSET_RE = re.compile(r'(src|href)="([\w.-]+\.(?:js|css))(?:\?v=[\w]+)?"')
 _fp_cache = {}
 

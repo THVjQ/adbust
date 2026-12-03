@@ -46,6 +46,12 @@ export const CHECKLISTS = {
     "Family Link: if the phone is supervised as a child's, check who the parent account is.",
     "Change the phone's screen lock PIN if someone else may know it.",
   ],
+  iosAdware: [
+    "VPN & Device Management: remove any configuration profile the customer doesn't recognise.",
+    "Calendar: delete any subscribed calendar the customer didn't add (spam events).",
+    "Safari: Clear History and Website Data; turn on Block Pop-ups and Fraudulent Website Warning.",
+    "Safari → Advanced → Website Data: Remove All.",
+  ],
   ios: [
     "Settings → Privacy & Security → Safety Check: run Manage Sharing & Access (or Emergency Reset if the customer is at risk).",
     "Settings → [name] → scroll down: sign out any device the customer doesn't recognise.",
@@ -141,6 +147,7 @@ ${r.deep ? `<h2>Deep scan (MVT)</h2><p>${esc(r.deep.text)}</p>` : ""}
 (Echap stalkerware indicators and the Mobile Verification Toolkit set from Amnesty
 International, Citizen Lab and others)${ind.built ? `, updated ${esc(new Date(ind.built).toLocaleDateString("en-AU", { dateStyle: "long" }))}` : ""}.</p>
 ${actions ? `<h2>Actions taken</h2><ul>${actions}</ul>` : ""}
+${r.platform === "ios" ? `<h2>Remove pop-ups &amp; ads</h2><ul>${CHECKLISTS.iosAdware.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}
 <h2>Please also check</h2><ul>${(CHECKLISTS[r.platform] || []).map((c) =>
   `<li>${esc(c)}</li>`).join("")}</ul>
 <h2>Limits of this check</h2><ul>${(LIMITS[r.platform] || []).map((c) =>
