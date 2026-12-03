@@ -9,7 +9,6 @@ import {
 } from "@yume-chan/adb-daemon-webusb";
 import AdbWebCredentialStore from "@yume-chan/adb-credential-web";
 import { ReadableStream } from "@yume-chan/stream-extra";
-import { initThreat, onPhoneConnected, onPhoneDisconnected } from "./threat/ui.js";
 
 const HELPER = "/data/local/tmp/adbust-applist.dex";
 const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
@@ -53,7 +52,7 @@ const state = {
   keepStopped: new Set(),  // pkgs to re-kill while connected
   guard: null,             // interval that re-stops kept apps
   runTimer: null,          // interval that refreshes the running list
-  view: "main",            // "main", "adv" (full-page Advanced), "threat", "ios"
+  view: "main",            // "main" or "adv" (full-page Advanced)
   phoneInfo: { maker: "", model: "", release: "", serial: "" },
   log: [],                 // recent adb commands + replies, for the console
 };
@@ -438,7 +437,6 @@ async function connect(device) {
       "ro.product.model; getprop ro.build.version.release");
     const [maker, model, release] = props.trim().split(/\r?\n/);
     state.phoneInfo = { maker: cap(maker), model, release, serial: device.serial };
-    onPhoneConnected();
     $("#phone").textContent =
       `${cap(maker)} ${model} · Android ${release} · ${device.serial}`;
 
@@ -481,7 +479,6 @@ function onDisconnected() {
   state.watcher = null;
   stopRunning();
   renderRunning();
-  onPhoneDisconnected();
   status("Phone unplugged. Plug it back in to carry on.", "error");
 }
 
@@ -1383,10 +1380,6 @@ function init() {
     refreshRunning();
   });
 
-  initThreat({
-    sh, pushHelper, HELPER, state, showStep, renderBar, track, clientId,
-    phoneInfo: () => state.phoneInfo,
-  });
 
   // After the first time, plugging the phone in is enough.
   navigator.usb.addEventListener("connect", () => setTimeout(autoConnect, 500));

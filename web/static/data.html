@@ -3,16 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Phone data transfer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324435C'/%3E%3Cpath d='M8 12h13l-4-4M24 20H11l4 4' stroke='%2393C5E6' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=8">
-<link rel="stylesheet" href="data.css?v=2">
+<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="data.css?v=3">
 </head>
 <body>
 <header>
-  <div class="brand"><strong>adbust</strong><span>phone data transfer</span>
+  <div class="brand"><a class="home" href="/" title="All tools">← <strong>adbust</strong></a><span>phone data transfer</span>
     <span class="beta">Testing</span></div>
   <div class="head-right"><span id="helper-badge" class="badge ok" hidden>iOS helper connected</span></div>
 </header>
@@ -103,6 +102,8 @@
     <div id="prog" class="card progress" hidden>
       <h2 id="prog-title">Copying…</h2>
       <div class="pbar"><div id="pbar"></div></div>
+      <canvas id="prog-graph" class="speed" hidden aria-hidden="true"></canvas>
+      <p id="prog-stats" class="prog-stats" hidden></p>
       <p id="prog-step" class="hint"></p>
       <div id="prog-ask" class="status ask" hidden></div>
       <ul id="results" class="results"></ul>

@@ -59,6 +59,7 @@ MAX_BODY = 64 * 1024
 USAGE_EVENTS = ("visit", "connect", "remove", "protect", "sort",
                 "scan", "clean", "ios", "transfer")
 MAX_USAGE_PER_CLIENT_DAY = 50
+PAGES = {"/adware": "/adware.html", "/security": "/security.html", "/data": "/data.html"}
 
 
 def _now():
@@ -610,11 +611,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "bad request"},
                                   HTTPStatus.BAD_REQUEST)
             return self._json(self.vt.lookup(sha, client))
-        # The data-transfer page: unlisted, nothing on the main page links it.
-        if path.lower() in ("/data", "/data/"):
-            if path != "/data":
-                return self._redirect("/data" + (self.path[len(path):] or ""))
-            self.path = "/data.html" + self.path[len(path):]
+        # The tools' pages, at clean addresses (the home page is index.html).
+        page = PAGES.get(path.lower().rstrip("/"))
+        if page:
+            if path != path.lower().rstrip("/"):
+                return self._redirect(path.lower().rstrip("/") +
+                                      (self.path[len(path):] or ""))
+            self.path = page + self.path[len(path):]
             return super().do_GET()
         m = re.match(r"^/api/xfer/([A-Za-z0-9_-]{22})/(a|b)$", path)
         if m:
@@ -624,13 +627,9 @@ class Handler(SimpleHTTPRequestHandler):
             if got is None:
                 return self._json({"error": "gone"}, HTTPStatus.GONE)
             return self._json({"msgs": got})
-        # Old unlisted address of the Security check: it's on the main page now.
+        # Old address of the Security check.
         if path.lower() in ("/protection", "/protection/"):
-            self.send_response(HTTPStatus.MOVED_PERMANENTLY)
-            self.send_header("Location", "/")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return None
+            return self._redirect("/security")
         return super().do_GET()
 
     def _iocs(self):

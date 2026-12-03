@@ -98,18 +98,27 @@ class Http(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, dict(e.headers), e.read()
 
-    def test_data_page_is_served_unlisted(self):
+    def test_pages(self):
         st, h, body = self.call("/data")
         self.assertEqual(st, 200)
         self.assertIn(b"phone data transfer", body)
-        self.assertIn(b"noindex", body)
         self.assertEqual(h["Cache-Control"], "no-cache")
         st, _, body = self.call("/data?r=abc")
         self.assertIn(b"data.js", body)
-        # Nothing on the main page points at it.
-        _, _, main = self.call("/")
-        self.assertNotIn(b"/data", main)
-        self.assertNotIn(b"data.html", main)
+        # The home page links all three tools and the iOS helper download.
+        _, _, home = self.call("/")
+        for link in (b'href="/adware"', b'href="/security"', b'href="/data"',
+                     b"SOS-iOS-Helper-Setup.exe"):
+            self.assertIn(link, home)
+        st, _, body = self.call("/adware")
+        self.assertEqual(st, 200)
+        self.assertIn(b"app.js", body)
+        self.assertNotIn(b"ts-open", body)          # the security check moved out
+        st, _, body = self.call("/security")
+        self.assertEqual(st, 200)
+        self.assertIn(b"security.js", body)
+        self.assertIn(b'id="ts-table"', body)
+        self.assertIn(b'id="ios-quick"', body)
 
     def test_trailing_slash_redirects(self):
         class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -122,6 +131,12 @@ class Http(unittest.TestCase):
         except urllib.error.HTTPError as e:
             self.assertEqual(e.code, 301)
             self.assertEqual(e.headers["Location"], "/data?r=x")
+        for old, new in (("/Protection", "/security"), ("/Security/", "/security"), ("/adware/", "/adware")):
+            try:
+                opener.open(self.base + old)
+                self.fail("no redirect for " + old)
+            except urllib.error.HTTPError as e:
+                self.assertEqual((e.code, e.headers["Location"]), (301, new))
 
     def test_relay_over_http(self):
         st, _, body = self.call("/api/xfer", b"")

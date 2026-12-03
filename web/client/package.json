@@ -4,7 +4,7 @@
   "description": "Browser client for adbust web; bundles to ../static/app.js",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "build": "esbuild src/main.js --bundle --format=esm --target=chrome110 --minify --outfile=../static/app.js && esbuild src/data/main.js --bundle --format=esm --target=chrome110,safari15 --minify --outfile=../static/data.js"
+    "build": "esbuild src/main.js --bundle --format=esm --target=chrome110 --minify --outfile=../static/app.js && esbuild src/security.js --bundle --format=esm --target=chrome110 --minify --outfile=../static/security.js && esbuild src/data/main.js --bundle --format=esm --target=chrome110,safari15 --minify --outfile=../static/data.js"
   },
   "author": "",
   "license": "MIT",

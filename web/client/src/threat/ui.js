@@ -1,5 +1,5 @@
-// Security check UI: the Android threat scan (over the page's adb
-// connection) and the iPhone check (through the SOS iOS Helper).
+// Security check UI (/security): the Android threat scan (over the page's
+// adb connection) and the iPhone check (through the SOS iOS Helper).
 
 import {
   analyse, preTicked, cleanable, verdict, LEVELS, levelRank,
@@ -570,8 +570,8 @@ async function iosDeep(password = "") {
       io.deep = j.result;
       io.when = new Date();
       if (!io.result) io.result = { findings: [], device: s.device, checked: [] };
-      progress("ios", `Deep scan finished in ${Math.round(j.elapsed / 60)} min. ` +
-               (j.message || ""), 100);
+      const took = j.elapsed >= 90 ? `${Math.round(j.elapsed / 60)} min` : `${Math.max(1, Math.round(j.elapsed || 0))} s`;
+      progress("ios", `Deep scan finished in ${took}.` + (j.message ? ` ${j.message}` : ""), 100);
       renderIos();
     } else {
       progress("ios", `Deep scan ${j.state}: ${j.message}`, 0);
@@ -635,7 +635,7 @@ export function onPhoneDisconnected() {
 
 export function initThreat(context) {
   ctx = context;
-  $("#ts-open").addEventListener("click", openThreat);
+  $("#ts-open")?.addEventListener("click", openThreat);
   $("#ts-back").addEventListener("click", back);
   $("#ts-rescan").addEventListener("click", runScan);
   $("#ts-clean").addEventListener("click", askClean);
@@ -660,7 +660,7 @@ export function initThreat(context) {
     cleanList(list);
   });
 
-  $("#ios-open").addEventListener("click", openIos);
+  $("#ios-open")?.addEventListener("click", openIos);
   $("#ios-banner-go").addEventListener("click", openIos);
   $("#ios-back").addEventListener("click", back);
   $("#ios-dl").href = ios.DOWNLOAD_URL;

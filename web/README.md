@@ -17,6 +17,17 @@ and Firefox have no WebUSB, so on a Mac it has to be Chrome or Edge.
    next person. Ones that aren't adware are marked good in the hidden
    sorter (Ctrl+Shift+E), which takes them off the list.
 
+## Pages
+
+| address | page | script |
+|---|---|---|
+| `/` | home: a button for each tool, plus the SOS iOS Helper download | none |
+| `/adware` | remove pop-up/adware apps (Android) | `client/src/main.js` → `static/app.js` |
+| `/security` | Security check, Android or iPhone (Testing) | `client/src/security.js` + `threat/` → `static/security.js` |
+| `/data` | phone data transfer (Testing) | `client/src/data/` → `static/data.js` |
+
+`/Protection` (old address) redirects to `/security`.
+
 ## How it works
 
 ```
@@ -50,8 +61,10 @@ WebUSB only works on HTTPS (or `localhost`), so a LAN `http://` address
 won't connect to phones. The site has to be reached through its HTTPS name.
 
 ## Security check (stalkerware & spyware)
-**In testing:** on the main page for everyone, labelled "Testing" (since 2026-12-02;
-it was briefly unlisted at `/Protection`, which now redirects to `/`).
+**In testing**, labelled "Testing", on its own page at `/security` since
+2026-12-03 (it was on the ad-cleaner page before that; `/Protection` redirects
+here). It makes its own adb connection, so it no longer shares one with the
+ad cleaner.
 
 
 The **Run security check** card (after connecting a phone) scans for known
@@ -118,11 +131,11 @@ python -m unittest tests.test_threatscan_server tests.test_web_server
 python -m unittest discover -s ios-helper/tests
 ```
 
-## Data transfer (`/data`, unlisted, in testing)
+## Data transfer (`/data`, in testing)
 
 **https://adb.thvjq.com.au/data** copies a customer's data from an old phone
-to a new one, or to a USB drive. Nothing on the main page links to it
-(`noindex`). Code: `client/src/data/`, page `static/data.html`.
+to a new one, or to a USB drive. Linked from the home page (it was unlisted at
+first). Progress shows a speed graph and time left (`data/speed.js`). Code: `client/src/data/`, page `static/data.html`.
 
 | from \ to | Android (USB) | iPhone (QR + Wi-Fi) | USB drive / folder |
 |---|---|---|---|

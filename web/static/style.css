@@ -266,3 +266,34 @@ label.opt.small { font-size: 13px; padding: 2px; }
   background: var(--warn); color: #2a1d00; }
 .beta-note { border-left: 4px solid var(--warn); border-radius: 8px; padding: 8px 12px;
   margin: 0 0 12px; background: rgba(232, 176, 75, .12); }
+
+/* ------------------------------------------------------------ home page + shared */
+a.button.small { font-size: 13px; padding: 4px 12px; vertical-align: middle; }
+.brand a.home { text-decoration: none; color: var(--accent); }
+.brand a.home:hover strong { text-decoration: underline; }
+.home-title { font-size: 28px; margin: 12px 0 4px; }
+.home-sub { margin-top: 0; }
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 20px 0; }
+@media (max-width: 860px) { .tools { grid-template-columns: 1fr; } }
+a.tool { display: flex; flex-direction: column; gap: 8px; padding: 22px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--text);
+  text-decoration: none; transition: border-color .15s, transform .15s; }
+a.tool:hover, a.tool:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
+a.tool svg { width: 48px; height: 48px; fill: none; stroke: var(--accent); stroke-width: 3;
+  stroke-linecap: round; stroke-linejoin: round; }
+.tool-name { font-size: 20px; font-weight: 700; }
+.tool-what { color: var(--muted); flex: 1; }
+.tool-go { color: var(--accent); font-weight: 700; }
+.home-note { margin-top: 8px; }
+.pick-phone { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+@media (max-width: 640px) { .pick-phone { grid-template-columns: 1fr; } }
+.pick-phone button { display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: 20px; text-align: left; border-radius: 14px; background: var(--panel); }
+.pick-phone button b { font-size: 19px; }
+.pick-phone button span { color: var(--muted); font-weight: 400; }
+.helper-dl { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.helper-dl > div:first-child { flex: 1; min-width: 260px; }
+.helper-dl h2 { margin: 0 0 4px; }
+.helper-dl .hint { margin: 0; }
+.helper-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.muted { color: var(--muted); font-weight: 400; font-size: 15px; }

@@ -1,5 +1,5 @@
 // adbust data transfer (/data): copy photos, contacts, messages and more
-// between Android phones, iPhones and a USB drive. Unlisted page.
+// between Android phones, iPhones and a USB drive. Linked from the home page.
 
 import { AdbDaemonWebUsbDeviceManager } from "@yume-chan/adb-daemon-webusb";
 import qrcode from "qrcode-generator";
@@ -13,6 +13,7 @@ import { startReceive } from "./receive.js";
 import { esc, humanSize } from "./formats.js";
 import { chosen, describe, entries, recommended, sizeOf } from "./inventory.js";
 import { openPicker, resetThumbs, strip } from "./picker.js";
+import { SpeedMeter } from "./speed.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -624,6 +625,16 @@ async function start() {
       if (free && free < totalBytes + 500e6)
         throw new Error(`The new phone has ${humanSize(free)} free, but this needs about ${humanSize(totalBytes)}. Untick something or free up space.`);
     }
+    // Speed graph and time left (not when sending to an iPhone: that happens
+    // later, as the iPhone asks for each batch).
+    $("#prog-graph").hidden = $("#prog-stats").hidden = true;
+    let meter = null;
+    if (totalBytes && dst !== "iphone") {
+      meter = new SpeedMeter({ canvas: $("#prog-graph"), stats: $("#prog-stats"), total: totalBytes });
+      $("#prog-graph").hidden = $("#prog-stats").hidden = false;
+      meter.start();
+      S.meter = meter;
+    }
     const dataWeight = 0.1;
     for (const c of fileCats) {
       const items = lists[c] || [];
@@ -633,8 +644,9 @@ async function start() {
       for (const [i, it] of items.entries()) {
         if (ui.signal.aborted) break;
         ui.step(`${TITLES[c]}: ${i + 1} of ${items.length} — ${it.name}`);
+        const before = meter?.done || 0;
         try {
-          const r = await sink.file(it, source.kind);
+          const r = await sink.file(meter ? { ...it, open: (o) => meter.wrap(it.open(o)) } : it, source.kind);
           if (r === "skipped") skipped++; else copied++;
         } catch (e) {
           failed.push(`${it.name} (${e?.message || e})`);
@@ -642,6 +654,8 @@ async function start() {
           if (!S.dst || !S.src) { failed.push("…stopped: a phone was unplugged"); break; }
         }
         doneBytes += it.size;
+        // Skipped, failed or converted files still move the graph along by their size.
+        if (meter) meter.skip(Math.max(0, it.size - (meter.done - before)));
         ui.fraction((doneBytes / Math.max(1, totalBytes)) * (1 - dataWeight));
       }
       const verb = dst === "iphone" ? "ready on the iPhone" : "copied";
@@ -650,6 +664,8 @@ async function start() {
         (ui.signal.aborted ? " (stopped)" : "") + ".", failed.length || ui.signal.aborted ? "warn" : "ok");
       sink.note?.(c, `${copied + skipped} files`);
     }
+
+    meter?.stop();
 
     // 2. Contacts, messages, calls, calendar, apps.
     const dataCats = cats.filter((c) => !fileCats.includes(c));
@@ -806,6 +822,7 @@ async function finishLink() {
 // ------------------------------------------------------------ done, report
 
 function finish(title) {
+  if (S.meter?.timer) S.meter.stop();
   S.running = false;
   S.ended = Date.now();
   $("#prog").hidden = true;
