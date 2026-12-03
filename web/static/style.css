@@ -310,3 +310,16 @@ a.tool svg { width: 48px; height: 48px; fill: none; stroke: var(--accent); strok
 .choice-row span { color: var(--muted); font-weight: 400; }
 .choice-row.danger-row:hover { border-color: var(--bad); }
 .dialog .opt, dialog .opt { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }
+
+/* home: tuck the in-development tools into a collapsed dropdown */
+.home-page .tools.one { grid-template-columns: 1fr; }
+.testing-tools { margin: 16px 0; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--panel); }
+.testing-tools > summary { cursor: pointer; padding: 14px 18px; font-weight: 700;
+  list-style: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.testing-tools > summary::-webkit-details-marker { display: none; }
+.testing-tools > summary::before { content: "▸"; color: var(--muted); }
+.testing-tools[open] > summary::before { content: "▾"; }
+.testing-tools > summary .hint { font-weight: 400; margin: 0; }
+.testing-tools .tools { padding: 0 16px 16px; }
+.testing-tools .tool { background: var(--raised); }
