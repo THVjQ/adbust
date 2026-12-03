@@ -8,6 +8,7 @@ import {
   mimeOf, nameLookup, readmeHtml, smsBackupXml,
 } from "./formats.js";
 import * as iphone from "./iphone.js";
+import { q } from "./parse.js";
 
 const stamp = () => {
   const d = new Date();
@@ -45,6 +46,22 @@ export class AndroidSource {
     return list.map((f) => ({
       cat, rel: f.rel, path: f.path, name: f.rel.split("/").pop(), size: f.size, mtime: f.mtime,
       heic: isHeic(f.rel), open: () => this.phone.readIter(f.path),
+    }));
+  }
+  /** WhatsApp folders, each file ready to copy (see AndroidPhone.whatsapp). */
+  async whatsapp() {
+    return (await this.phone.whatsapp()).map((v) => ({
+      ...v,
+      files: v.files.map((f) => {
+        const inner = f.rel.slice(v.base.length + 1);
+        return {
+          cat: "whatsapp", inner, path: f.path, name: inner.split("/").pop(), size: f.size,
+          mtime: f.mtime, heic: false,
+          rel: `Android/media/${v.pkg}/${v.dir}/${inner}`,     // where it goes on an Android phone
+          wrel: `${v.dir}/${inner}`,                          // where it goes in a folder
+          open: () => this.phone.readIter(f.path),
+        };
+      }),
     }));
   }
   async contacts() {
@@ -149,7 +166,8 @@ export class AndroidSink {
   async place(item, srcKind, asJpg) {
     if (!this.existing) {
       this.existing = await this.phone.existing(["DCIM", "Pictures", "Movies", "Music", "Podcasts",
-        "Audiobooks", "Download", "Documents", "Recordings", "Voice Recorder", "Call", "Notifications"]);
+        "Audiobooks", "Download", "Documents", "Recordings", "Voice Recorder", "Call", "Notifications",
+        "Android/media/com.whatsapp", "Android/media/com.whatsapp.w4b"]);
       for (const k of this.existing.keys()) this.taken.add(k);
     }
     let rel;
@@ -158,6 +176,10 @@ export class AndroidSink {
       if (asJpg) name = name.replace(/\.(heic|heif)$/i, ".jpg");
       if (!asJpg && this.existing.get(`dcim/iphone/${name}`.toLowerCase()) === item.size) return null;
       rel = freeName("DCIM/iPhone/", name, this.taken);
+    } else if (item.cat === "whatsapp") {
+      // WhatsApp only finds its files under their own names: never "(2)".
+      rel = item.rel;
+      if (this.existing.get(rel.toLowerCase()) === item.size) return null;
     } else {
       rel = item.rel;
       const have = this.existing.get(rel.toLowerCase());
@@ -176,6 +198,75 @@ export class AndroidSink {
     await this.phone.write(`/storage/emulated/0/${rel}`, item.open({ jpg: asJpg }), item.mtime);
     this.scan.push(rel);
     return "copied";
+  }
+
+  /**
+   * Before WhatsApp's files go across: install WhatsApp on the new phone (the
+   * old phone's copy of the app; else its Play Store page opens), and put
+   * aside any chat backup the new phone already had so nothing is overwritten.
+   */
+  async whatsappPrepare(parts, srcPhone, srcApps, ui) {
+    this.wa = [];
+    const variants = [...new Map(parts.map((p) => [p.pkg, p])).values()];
+    for (const v of variants) {
+      const st = { pkg: v.pkg, name: v.name, dir: v.dir, backup: v.backup, had: false, installed: false, store: false, err: "" };
+      st.had = await this.phone.isInstalled(v.pkg).catch(() => false);
+      if (!st.had) {
+        const a = srcApps.find((x) => x.id === v.pkg);
+        if (a?.apks?.length) {
+          try {
+            ui.step(`Installing ${v.name} on the new phone…`);
+            await this.phone.installApp(a.id, a.apks.map((p, k) => ({ size: a.apkSizes[k], source: srcPhone.readIter(p) })));
+            st.installed = true;
+          } catch (e) { st.err = e.message; }
+        }
+        if (!st.installed) {
+          await this.phone.openStore(v.pkg).catch(() => {});
+          st.store = true;
+        }
+      }
+      // A chat backup already on the new phone that isn't this one (a re-run
+      // brings the same files): keep it, renamed, rather than mix the two.
+      const incoming = new Map(parts.filter((p) => p.pkg === v.pkg && p.part === "Chat backup")
+        .flatMap((p) => p.files).map((f) => [f.inner.toLowerCase(), f.size]));
+      const rel = `Android/media/${v.pkg}/${v.dir}/Databases`;
+      const db = `/storage/emulated/0/${rel}`;
+      const there = incoming.size ? await this.phone.existing([rel]).catch(() => new Map()) : new Map();
+      const same = [...there].every(([k, size]) => incoming.get(k.slice(rel.length - "Databases".length)) === size);
+      if (there.size && !same) {
+        st.keptOld = `Databases-before-${stamp()}`;
+        await this.phone.sh(`mv ${q(db)} ${q(db.replace(/Databases$/, st.keptOld))}`);
+        if (this.existing) for (const k of [...this.existing.keys()])
+          if (k.startsWith(`android/media/${v.pkg}/${v.dir}/databases/`.toLowerCase())) this.existing.delete(k);
+      }
+      this.wa.push(st);
+    }
+  }
+
+  /** After the files: let WhatsApp use them and open it, ready to restore. */
+  async whatsappFinish(copied) {
+    const sdk = this.phone.info.sdk;
+    const perms = [...(sdk >= 33 ? ["android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO",
+      "android.permission.READ_MEDIA_AUDIO", "android.permission.POST_NOTIFICATIONS"]
+      : ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"]),
+      "android.permission.READ_CONTACTS"];
+    const lines = [];
+    let opened = false;
+    for (const st of this.wa || []) {
+      const ready = st.had || st.installed;
+      if (ready) await this.phone.grant(st.pkg, perms);
+      if (ready && !opened) { await this.phone.launch(st.pkg).catch(() => {}); opened = st.pkg; }
+      const when = st.backup ? ` (chats up to ${new Date(st.backup).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })})` : "";
+      let t = `${st.name === "WhatsApp" ? "" : `${st.name}: `}${plural(copied[st.pkg] || 0, "file")} on the new phone${when}. `;
+      if (st.installed) t += `Installed on the new phone${opened === st.pkg ? " and open" : ""}: enter the customer's number, verify it with the SMS code, then tap Restore when it finds the backup.`;
+      else if (st.store) t += `Couldn't install it from the old phone${st.err ? ` (${st.err})` : ""}, so its Play Store page is open on the new phone: install it, open it, verify the number and tap Restore.`;
+      else t += `It was already on the new phone. If it hasn't been set up there yet, open it, verify the number and tap Restore. If it has, the chats only come back after uninstalling it, copying WhatsApp again here and installing it again.`;
+      if (!st.backup) t += " No chat backup was found on the old phone, so only the media came across.";
+      if (st.keptOld) t += ` The new phone's own earlier backup was kept as ${st.keptOld}.`;
+      lines.push(t);
+    }
+    if (lines.length) lines.push("If the customer turned on end-to-end encrypted backup, WhatsApp asks for that password or 64-digit key.");
+    return { text: lines.join(" "), warn: true };
   }
 
   async contacts(list, ui) {
@@ -250,7 +341,7 @@ export class AndroidSink {
   }
 
   async finish() {
-    await this.phone.mediaScan(this.scan.filter((r) => /^(DCIM|Pictures|Movies|Music|Podcasts|Audiobooks|Recordings)\//.test(r)));
+    await this.phone.mediaScan(this.scan.filter((r) => /^(DCIM|Pictures|Movies|Music|Podcasts|Audiobooks|Recordings|Android\/media)\//.test(r)));
     await this.phone.cleanup();
   }
 }
@@ -261,7 +352,7 @@ export class FolderSink {
 
   async file(item, srcKind) {
     const asJpg = srcKind === "iphone" && item.heic;
-    let rel = `${FOLDERS[item.cat]}/${item.rel}`;
+    let rel = item.cat === "whatsapp" ? `${FOLDERS.whatsapp}/${item.wrel}` : `${FOLDERS[item.cat]}/${item.rel}`;
     if (asJpg) rel = rel.replace(/\.(heic|heif)$/i, ".jpg");
     else if ((await this.t.sizeOf(rel)) === item.size) return "skipped";
     await this.t.write(rel, item.open({ jpg: asJpg }));

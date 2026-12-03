@@ -83,3 +83,25 @@ test("phone previews parse", () => {
   assert.equal(m.get(2).dur, 61000);
   assert.deepEqual([...m.get(2).jpg], [1, 2, 3]);
 });
+
+test("WhatsApp: parts by what people call them, chat backup first", async () => {
+  const { waPart, waBackupTime } = await import("../src/data/inventory.js");
+  const { capability, defaults } = await import("../src/data/plan.js");
+  assert.equal(waPart("Databases/msgstore.db.crypt14"), "Chat backup");
+  assert.equal(waPart("Media/WhatsApp Images/Sent/a.jpg"), "Photos");
+  assert.equal(waPart("Media/WhatsApp Business Voice Notes/2023/PTT.opus"), "Voice messages");
+  assert.equal(waPart("Backups/x.crypt1"), "Settings & stickers backup");
+  const f = (inner, size, mtime = 1) => ({ inner, size, mtime });
+  const files = [f("Media/WhatsApp Video/v.mp4", 900), f("Databases/msgstore.db.crypt14", 40, 1700000000),
+                 f("Databases/msgstore-2023.1.db.crypt14", 39, 1600000000), f("Media/WhatsApp Images/a.jpg", 70)];
+  assert.equal(waBackupTime(files), 1700000000000);
+  const e = entries("whatsapp", [{ pkg: "com.whatsapp", name: "WhatsApp", dir: "WhatsApp", files }]);
+  assert.deepEqual(e.map((x) => x.label), ["Chat backup", "Photos", "Videos"]);
+  assert.equal(e[0].tag, "Needed for the chats");
+  assert.equal(describe("whatsapp", e, new Set(e.map((x) => x.key))), "4 WhatsApp files");
+  assert.deepEqual(chosen("whatsapp", e, new Set([e[0].key])).map((p) => p.part), ["Chat backup"]);
+  assert.equal(capability("android", "android", "whatsapp").can, "yes");
+  assert.equal(capability("iphone", "android", "whatsapp").can, "no");
+  assert.equal(capability("android", "iphone", "whatsapp").can, "no");
+  assert.ok(defaults("android", "android").includes("whatsapp") && defaults("android", "folder").includes("whatsapp"));
+});

@@ -24,6 +24,13 @@ export const DIRS = {
   music: ["Music", "Podcasts", "Audiobooks"],
   files: ["Download", "Documents", "Recordings", "Voice Recorder", "Call", "Notifications"],
 };
+// WhatsApp keeps a nightly chat backup and all its media in shared storage
+// (Android/media/<pkg>/<dir>; plain <dir> on phones from before 2021), which
+// is the one part of an app's data USB debugging can reach.
+export const WHATSAPP = [
+  { pkg: "com.whatsapp", name: "WhatsApp", dir: "WhatsApp" },
+  { pkg: "com.whatsapp.w4b", name: "WhatsApp Business", dir: "WhatsApp Business" },
+];
 const PHOTO_EXT = /\.(jpe?g|png|gif|heic|heif|webp|dng|bmp|mp4|mov|m4v|3gp|mkv|webm|avi)$/i;
 
 const credentials = new AdbWebCredentialStore("adbust");
@@ -229,6 +236,39 @@ export class AndroidPhone {
       try { out.set(p, { jpg: await this.readBytes(p), dur: 0, full: true }); } catch { /* skip */ }
     }
     return out;
+  }
+
+  /** WhatsApp's folder(s): [{pkg, name, dir, base, files:[{path, rel, size, mtime}]}] */
+  async whatsapp() {
+    const out = [];
+    for (const w of WHATSAPP) {
+      for (const base of [`Android/media/${w.pkg}/${w.dir}`, w.dir]) {
+        const text = await this.sh(`find ${q(`${ROOT}/${base}`)} -type f ! -path '*/.*' -size +0 ` +
+                                   `-exec stat -c '%s %Y %n' {} + 2>/dev/null`);
+        const files = parseStat(text).map((f) => ({ ...f, rel: f.path.slice(ROOT.length + 1) }));
+        if (files.length) { out.push({ ...w, base, files }); break; }
+      }
+    }
+    return out;
+  }
+
+  async isInstalled(pkg) {
+    return /^package:/m.test(await this.sh(`pm path ${q(pkg)} 2>/dev/null`));
+  }
+
+  /** Runtime permissions an app would otherwise ask for on first start. */
+  async grant(pkg, perms) {
+    for (const p of perms) await this.sh(`pm grant ${q(pkg)} ${p} 2>&1`).catch(() => {});
+  }
+
+  /** Open an app on the phone's screen. */
+  async launch(pkg) {
+    return this.sh(`monkey -p ${q(pkg)} -c android.intent.category.LAUNCHER 1 2>&1`);
+  }
+
+  /** Open an app's store page on the phone. */
+  async openStore(pkg) {
+    return this.sh(`am start -a android.intent.action.VIEW -d ${q("market://details?id=" + pkg)} 2>&1`);
   }
 
   /** Existing files under the given relative folders: Map(rel.toLowerCase() → size). */

@@ -574,6 +574,7 @@ when you sign in; WhatsApp, Signal and authenticator apps have their own transfe
 export const FOLDERS = {
   photos: "Photos & videos", music: "Music", files: "Files", contacts: "Contacts",
   messages: "Messages", calls: "Call history", calendar: "Calendar", apps: "Apps",
+  whatsapp: "WhatsApp",
 };
 
 export function readmeHtml({ phone, date = new Date(), sections }) {
@@ -586,6 +587,7 @@ export function readmeHtml({ phone, date = new Date(), sections }) {
     calls: "<b>calls.html</b> to read, <b>calls.csv</b> for Excel, and the <b>.xml</b> file for the \"SMS Backup &amp; Restore\" app on Android.",
     calendar: "<b>calendar.ics</b> imports into Google Calendar, Outlook or an iPhone.",
     apps: "<b>apps.html</b> lists every app, with a link to install it again.",
+    whatsapp: "WhatsApp photos, videos, voice messages and documents open normally. <b>Databases</b> is WhatsApp's chat backup: it's encrypted and only WhatsApp can read it, by copying the WhatsApp folder back onto a phone (Android/media/com.whatsapp/) before WhatsApp is set up, then tapping Restore.",
   };
   const rows = sections.map((s) =>
     `<tr><td><b>${esc(FOLDERS[s.cat] || s.cat)}</b><br><small>${esc(s.summary || "")}</small></td><td>${how[s.cat] || ""}</td></tr>`).join("\n");

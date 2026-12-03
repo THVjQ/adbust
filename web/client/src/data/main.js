@@ -225,6 +225,7 @@ const FOUND = {
   photos: (n) => plural(n, "photo or video", "photos and videos"), music: (n) => plural(n, "song or recording", "songs and recordings"),
   files: (n) => plural(n, "file"), contacts: (n) => plural(n, "contact"), messages: (n) => plural(n, "chat"),
   calls: (n) => plural(n, "call"), calendar: (n) => plural(n, "event"), apps: (n) => plural(n, "app"),
+  whatsapp: (n) => plural(n, "WhatsApp folder"),
 };
 
 function resetInventory() {
@@ -258,7 +259,7 @@ async function readCat(cat, ui, fn, i, n, token) {
     if (S.src !== token) return false;
     S.inv[cat] = ents;
     ui.row(cat, ents.length ? `${FOUND[cat](ents.length)} found` +
-      (["photos", "music", "files"].includes(cat) && ents.length ? ` (${humanSize(ents.reduce((k, e) => k + e.size, 0))})` : "")
+      (["photos", "music", "files", "whatsapp"].includes(cat) && ents.length ? ` (${humanSize(ents.reduce((k, e) => k + e.size, 0))})` : "")
       : "none on the phone", "ok");
   } catch (e) {
     if (S.src !== token) return false;
@@ -281,6 +282,7 @@ async function scanAndroid() {
   $("#start").hidden = true;
   const jobs = [
     ["photos", async () => entries("photos", await source.files("photos"))],
+    ["whatsapp", async () => entries("whatsapp", await source.whatsapp())],
     ["contacts", async () => entries("contacts", await source.contacts())],
     ["messages", async () => entries("messages", await source.messages())],
     ["calls", async () => entries("calls", await source.calls())],
@@ -406,7 +408,7 @@ function updateStart() {
   btn.disabled = !n;
   btn.textContent = n ? `Start copying${size ? ` (${humanSize(size)})` : ""}` : "Choose something to copy";
   $("#what-hint").textContent = n ? `Will copy: ${p.map((x) => describe(x.cat, S.inv[x.cat], S.sel[x.cat])
-    .replace(/ files?$/, (m) => ` ${x.cat === "music" ? "audio" : "other"}${m}`)).join(", ")}.` : "";
+    .replace(/ files?$/, (m) => (x.cat === "music" ? ` audio${m}` : x.cat === "files" ? ` other${m}` : m))).join(", ")}.` : "";
 }
 
 async function refreshWhat() {
@@ -467,6 +469,7 @@ function drawCats() {
   const src = S.src.kind;
   const box = $("#cats");
   box.replaceChildren();
+  if (bothSamsung()) box.append(smartSwitchCard());
   $("#rescan").hidden = false;
   for (const c of CATS) {
     const ents = S.inv[c];
@@ -513,6 +516,10 @@ function drawCats() {
         el("span", { className: "cat-count" }, count),
         choose),
       cap.note ? el("p", { className: "what" }, word ? el("b", { className: `cap${cap.can}` }, word) : null, cap.note) : null);
+    if (c === "whatsapp" && ok) {
+      const note = waBackupNote(ents);
+      if (note) card.append(el("p", { className: "what wa-note" }, el("b", { className: "cappartial" }, "Chats: "), note));
+    }
     if (c === "photos" && ok) {
       const s = strip(c, ents, thumbsFor(c));
       s.addEventListener("click", () => choose.click());
@@ -523,6 +530,50 @@ function drawCats() {
   updateStart();
 }
 
+/** Is WhatsApp's chat backup missing or old? Then say how to make a fresh one. */
+function waBackupNote(ents) {
+  const how = "on the old phone open WhatsApp → Settings → Chats → Chat backup → Back up, wait until it finishes, then press \"Read again\" above.";
+  for (const pkg of new Set(ents.map((e) => e.group))) {
+    const t = Math.max(0, ...ents.filter((e) => e.group === pkg).map((e) => e.item.backup || 0));
+    const name = ents.find((e) => e.group === pkg).groupLabel;
+    if (!t) return `No ${name} chat backup on the phone yet, so only photos and files would come across. To include the chats, ${how}`;
+    if (Date.now() - t > 26 * 3600e3)
+      return `The newest ${name} chat backup is from ${new Date(t).toLocaleString("en-AU", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}: messages since then won't come across. For today's messages, ${how}`;
+  }
+  return "";
+}
+
+const SMART_SWITCH = "com.sec.android.easyMover";
+const bothSamsung = () => S.src?.kind === "android" && S.dst?.kind === "android" &&
+  /samsung/i.test(S.src.phone.info.maker) && /samsung/i.test(S.dst.phone.info.maker);
+
+/** Samsung → Samsung: what's inside apps (logins, settings) needs Smart Switch. */
+function smartSwitchCard() {
+  const out = el("p", { className: "hint ss-out" });
+  const btn = el("button", { className: "small primary" }, "Open Smart Switch on both phones");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    const said = [];
+    for (const [who, side] of [["old", S.src], ["new", S.dst]]) {
+      const p = side?.phone;
+      if (!p) continue;
+      try {
+        if (await p.isInstalled(SMART_SWITCH)) { await p.launch(SMART_SWITCH); said.push(`open on the ${who} phone`); }
+        else { await p.openStore(SMART_SWITCH); said.push(`not on the ${who} phone: its store page is open there, install it`); }
+      } catch (e) { said.push(`couldn't open it on the ${who} phone (${e.message})`); }
+    }
+    out.textContent = `Smart Switch: ${said.join("; ")}.`;
+    btn.disabled = false;
+  });
+  return el("div", { className: "cat ss" },
+    el("div", { className: "cat-top" }, el("span", { className: "title" }, "Samsung to Samsung: app logins and app data"), btn),
+    el("p", { className: "what" },
+      "What's inside apps (logins, app settings, game progress) can only be moved by Samsung's own Smart Switch: Android doesn't let anything else read it. ",
+      "Old phone: ", el("b", {}, "Send data → Wireless"), ". New phone: ", el("b", {}, "Receive data → Galaxy/Android → Wireless"),
+      ". Keep both unlocked and close together. Do it first, then copy the rest here: anything already on the new phone is skipped."),
+    out);
+}
+
 function pickNote(c) {
   const src = S.src.kind, dst = S.dst?.kind;
   if (c === "photos") return "Tap a picture to tick or untick it. Shift-click ticks a run of them. Tick a month or a folder to take all of it.";
@@ -530,6 +581,7 @@ function pickNote(c) {
   if (c === "apps" && src === "android" && dst === "android") return "Play Store apps start unticked: they're better installed fresh from the Play Store. Only the app is copied, not its logins or data.";
   if (c === "apps") return "Becomes a list of the apps with store links, to install them again on the new phone.";
   if (c === "messages") return "Each row is one conversation; all its messages are copied.";
+  if (c === "whatsapp") return "The chat backup is what brings the chats back; the rest is WhatsApp's photos, videos, voice messages and documents. Untick any you don't need (old videos are often the biggest).";
   return "";
 }
 
@@ -613,11 +665,11 @@ async function start() {
     ui.phase(0, 100);
 
     // 1. Files (photos, music, downloads): streamed one by one.
-    const fileCats = cats.filter((c) => ["photos", "music", "files"].includes(c));
+    const fileCats = cats.filter((c) => ["photos", "whatsapp", "music", "files"].includes(c));
     const lists = {};
     let totalBytes = 0, doneBytes = 0;
     for (const c of fileCats) {
-      lists[c] = pick(c);
+      lists[c] = c === "whatsapp" ? pick(c).flatMap((part) => part.files) : pick(c);
       totalBytes += lists[c].reduce((n, f) => n + f.size, 0);
     }
     if (dst === "android" && totalBytes) {
@@ -638,6 +690,12 @@ async function start() {
     const dataWeight = 0.1;
     for (const c of fileCats) {
       const items = lists[c] || [];
+      // WhatsApp onto an Android phone: install it first, so its folder is its own.
+      const waSetup = c === "whatsapp" && items.length && sink.whatsappPrepare;
+      const waCopied = {};
+      if (waSetup) {
+        await sink.whatsappPrepare(pick(c), S.src.phone, (S.inv.apps || []).map((e) => e.item), ui);
+      }
       if (!items.length) { if (!S.results.some((r) => r.cat === c)) result(c, "Nothing found.", "ok"); continue; }
       let copied = 0, skipped = 0;
       const failed = [];
@@ -648,6 +706,7 @@ async function start() {
         try {
           const r = await sink.file(meter ? { ...it, open: (o) => meter.wrap(it.open(o)) } : it, source.kind);
           if (r === "skipped") skipped++; else copied++;
+          if (c === "whatsapp") { const pk = it.rel.split("/")[2]; waCopied[pk] = (waCopied[pk] || 0) + 1; }
         } catch (e) {
           failed.push(`${it.name} (${e?.message || e})`);
           if (/full|ENOSPC|No space/i.test(String(e?.message))) { failed.push("…stopped: the destination is full"); break; }
@@ -659,10 +718,15 @@ async function start() {
         ui.fraction((doneBytes / Math.max(1, totalBytes)) * (1 - dataWeight));
       }
       const verb = dst === "iphone" ? "ready on the iPhone" : "copied";
-      result(c, `${plural(copied, "file")} ${verb}` + (skipped ? `, ${skipped.toLocaleString()} already there` : "") +
+      if (!waSetup) result(c, `${plural(copied, "file")} ${verb}` + (skipped ? `, ${skipped.toLocaleString()} already there` : "") +
         (failed.length ? `, ${failed.length} failed: ${failed.slice(0, 5).join("; ")}${failed.length > 5 ? "…" : ""}` : "") +
         (ui.signal.aborted ? " (stopped)" : "") + ".", failed.length || ui.signal.aborted ? "warn" : "ok");
       sink.note?.(c, `${copied + skipped} files`);
+      if (waSetup) {
+        const w = await sink.whatsappFinish(waCopied);
+        result(c, w.text + (failed.length ? ` ${failed.length} file${failed.length === 1 ? "" : "s"} couldn't be copied: ` +
+          `${failed.slice(0, 5).join("; ")}${failed.length > 5 ? "…" : ""}` : "") + (ui.signal.aborted ? " (stopped)" : ""), "warn");
+      }
     }
 
     meter?.stop();

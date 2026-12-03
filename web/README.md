@@ -151,6 +151,19 @@ all with tick boxes and search (`data/inventory.js`, `data/picker.js`).
 Previews come from `Thumbs` in the on-phone dex (Android) or `?thumb=1` on the
 helper (iPhone, helper 1.2.0+; older helpers just show file names).
 
+**WhatsApp** (Android source): WhatsApp keeps its nightly chat backup and all
+its media in shared storage (`Android/media/com.whatsapp/WhatsApp`, or
+`/sdcard/WhatsApp` on older phones), the one bit of app data USB debugging can
+read. To another Android phone the page installs WhatsApp (the old phone's APK,
+else opens its Play Store page), puts aside any different chat backup already
+there (`Databases-before-<time>`), copies the files, grants media/contacts
+permissions and opens WhatsApp: the tech verifies the number and taps Restore.
+The card warns when the backup is over a day old. To a folder: `WhatsApp/`.
+
+**Samsung → Samsung**: app logins and data inside apps can only be moved by
+Smart Switch (privileged system app). The page shows a card with the steps and
+a button that opens Smart Switch on both phones (`com.sec.android.easyMover`).
+
 How each part works:
 - **Android** is read and written over WebUSB with the phone's own tools:
   `find`/`stat` + adb sync for files (dates kept, hidden and `Android/` app

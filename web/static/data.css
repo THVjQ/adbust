@@ -133,3 +133,7 @@ button.tile.on .tick { background: var(--accent); border-color: var(--accent); c
 }
 canvas.speed { display: block; width: 100%; height: 110px; margin: 12px 0 4px; border-radius: 6px; }
 .prog-stats { font-weight: 600; margin: 4px 0; }
+.cat.ss { border-color: var(--accent); }
+.cat.ss .what { margin-left: 0; }
+.ss-out:empty { display: none; }
+.ss-out { margin: 6px 0 0; }

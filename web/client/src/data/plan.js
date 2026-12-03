@@ -2,10 +2,10 @@
 //
 // src: "android" | "iphone"      dst: "android" | "iphone" | "folder"
 
-export const CATS = ["photos", "contacts", "messages", "calls", "calendar", "music", "files", "apps"];
+export const CATS = ["photos", "whatsapp", "contacts", "messages", "calls", "calendar", "music", "files", "apps"];
 
 export const TITLES = {
-  photos: "Photos & videos", contacts: "Contacts", messages: "Text messages",
+  photos: "Photos & videos", whatsapp: "WhatsApp", contacts: "Contacts", messages: "Text messages",
   calls: "Call history", calendar: "Calendar", music: "Music & audio",
   files: "Downloads & documents", apps: "Apps",
 };
@@ -22,6 +22,11 @@ export function capability(src, dst, cat) {
       if (src === "iphone" && dst === "folder") return Y("iPhone HEIC photos are saved as JPG so any computer opens them.");
       if (src === "iphone") return Y("Only photos actually stored on the iPhone. With iCloud \"Optimise Storage\" on, many are only in iCloud.");
       return Y();
+    case "whatsapp":
+      if (src === "iphone") return N("A computer can't read WhatsApp off an iPhone. iPhone to iPhone: \"Copy the whole iPhone\" includes it. To Android: WhatsApp → Settings → Chats → Transfer chats.");
+      if (toIphone) return N("WhatsApp moves to an iPhone with Apple's \"Move to iOS\" app while the iPhone is being set up, or WhatsApp → Settings → Chats → Transfer chats.");
+      if (dst === "android") return Y("Installs WhatsApp on the new phone if needed, copies the chat backup and every photo, video, voice message and document, then opens WhatsApp ready to restore: verify the number and tap Restore.");
+      return Y("Photos, videos, voice messages and documents as normal files. The chat backup is encrypted: only WhatsApp can read it, by restoring it onto a phone.");
     case "contacts":
       if (toIphone) return Y("The iPhone shows them all: tap \"Add All Contacts\".");
       if (src === "android" && dst === "android") return Y("Contacts in the customer's Google account come back by signing in to Google on the new phone, so only the ones saved on the phone itself are copied by default.");
@@ -80,7 +85,7 @@ export function checklist(src, dst) {
       L.push("<b>WhatsApp:</b> on the old phone, WhatsApp → Settings → Chats → Transfer chats, then follow it on the new phone (same Wi-Fi). It's the only way to move WhatsApp chats between Android and iPhone.");
     } else {
       L.push(src === "android"
-        ? "<b>WhatsApp:</b> Settings → Chats → Transfer chats (or Chat backup to Google Drive, then restore when setting up WhatsApp on the new phone)."
+        ? "<b>WhatsApp:</b> if it was copied here, open WhatsApp on the new phone, verify the customer's number and tap <b>Restore</b>. Otherwise: Settings → Chats → Transfer chats on the old phone."
         : "<b>WhatsApp:</b> Settings → Chats → Transfer chats, or Chat Backup to iCloud then restore on the new iPhone.");
     }
     L.push(dst === "android"
