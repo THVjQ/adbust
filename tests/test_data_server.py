@@ -112,7 +112,8 @@ class Http(unittest.TestCase):
             self.assertIn(link, home)
         st, _, body = self.call("/adware")
         self.assertEqual(st, 200)
-        self.assertIn(b"app.js", body)
+        self.assertRegex(body, rb'src="app\.js\?v=[0-9a-f]{10}"')   # new address per update
+        self.assertRegex(body, rb'href="style\.css\?v=[0-9a-f]{10}"')
         self.assertNotIn(b"ts-open", body)          # the security check moved out
         st, _, body = self.call("/security")
         self.assertEqual(st, 200)

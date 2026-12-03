@@ -60,6 +60,34 @@ USAGE_EVENTS = ("visit", "connect", "remove", "protect", "sort",
                 "scan", "clean", "ios", "transfer")
 MAX_USAGE_PER_CLIENT_DAY = 50
 PAGES = {"/adware": "/adware.html", "/security": "/security.html", "/data": "/data.html"}
+_ASSET_RE = re.compile(r'(src|href)="([\w.-]+\.(?:js|css))(?:\?v=[\w]+)?"')
+_fp_cache = {}
+
+
+def _fingerprint(f):
+    """First 10 hex of the file's SHA-256, cached until the file changes."""
+    import hashlib
+    try:
+        st = f.stat()
+    except OSError:
+        return None
+    key = (str(f), st.st_mtime_ns, st.st_size)
+    if key not in _fp_cache:
+        _fp_cache[key] = hashlib.sha256(f.read_bytes()).hexdigest()[:10]
+    return _fp_cache[key]
+
+
+def versioned(page):
+    """The page's HTML with ?v=<fingerprint> on its local .js/.css files."""
+    try:
+        html = page.read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+    def sub(m):
+        fp = _fingerprint(STATIC / m.group(2))
+        return f'{m.group(1)}="{m.group(2)}?v={fp}"' if fp else m.group(0)
+    return _ASSET_RE.sub(sub, html).encode("utf-8")
 
 
 def _now():
@@ -617,8 +645,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path != path.lower().rstrip("/"):
                 return self._redirect(path.lower().rstrip("/") +
                                       (self.path[len(path):] or ""))
-            self.path = page + self.path[len(path):]
-            return super().do_GET()
+            return self._page(page)
+        if path in ("/", "/index.html") + tuple(PAGES.values()):
+            return self._page("/index.html" if path == "/" else path)
         m = re.match(r"^/api/xfer/([A-Za-z0-9_-]{22})/(a|b)$", path)
         if m:
             w = re.search(r"[?&]wait=(\d+)", self.path)
@@ -649,6 +678,29 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Indicators-Origin", meta.get("origin", ""))
         self.end_headers()
         self.wfile.write(data)
+
+    def _page(self, name, head=False):
+        """An HTML page, with each script and stylesheet address carrying a
+        fingerprint of its content (app.js?v=1a2b3c4d). Cloudflare tells
+        browsers to keep .js/.css for hours whatever we say, so a new address
+        is the only way an update reaches them straight away."""
+        body = versioned(STATIC / name.lstrip("/"))
+        if body is None:
+            return self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+
+    def do_HEAD(self):
+        path = self.path.split("?", 1)[0]
+        page = PAGES.get(path.lower().rstrip("/"))
+        if page or path == "/":
+            return self._page(page or "/index.html", head=True)
+        return super().do_HEAD()
 
     def _redirect(self, where):
         self.send_response(HTTPStatus.MOVED_PERMANENTLY)
