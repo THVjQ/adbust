@@ -221,6 +221,27 @@ test("device admin, owners and VirusTotal", () => {
   assert.equal(byPkg(r, "com.vt.meh").level, "MEDIUM");
 });
 
+test("the phone maker's own add-ons aren't flagged (Galaxy Buds/Watch plugins)", () => {
+  const OTHER = "CC".repeat(32);
+  const r = analyse(snapOf([...SYSTEM,
+    // Installed by Galaxy Wearable (not a store), no icon, reads notifications.
+    app("com.samsung.accessory.pearlmgr", { label: "Galaxy Buds FE Manager", launcher: false,
+      installer: "com.samsung.android.app.watchmanager", cert256: [PLATFORM] }),
+    app("com.samsung.android.app.watchmanager", { label: "Galaxy Wearable", installer: "com.sec.android.app.samsungapps" }),
+    // Same name pattern but someone else's key: still flagged.
+    app("com.samsung.fake", { label: "Buds", launcher: false, installer: "", cert256: [OTHER] }),
+    // Samsung's key but not Samsung's name: still flagged.
+    app("org.spy.thing", { label: "Notes", launcher: false, installer: "", cert256: [PLATFORM] }),
+    // AOSP name on a (possibly public test) platform key: still flagged.
+    app("com.android.sysupdate", { label: "Update", launcher: false, installer: "", cert256: [PLATFORM] }),
+  ], { listeners: ["com.samsung.accessory.pearlmgr/.N", "com.samsung.fake/.N", "org.spy.thing/.N",
+                   "com.android.sysupdate/.N"] }), IOCS);
+  assert.equal(byPkg(r, "com.samsung.accessory.pearlmgr"), undefined);
+  assert.equal(byPkg(r, "com.samsung.fake").level, "MEDIUM");
+  assert.equal(byPkg(r, "org.spy.thing").level, "MEDIUM");
+  assert.equal(byPkg(r, "com.android.sysupdate").level, "MEDIUM");
+});
+
 test("system apps only flag on an indicator match", () => {
   const r = analyse(snapOf([...SYSTEM,
     app("com.oem.hidden", { system: true, installer: "", launcher: false,

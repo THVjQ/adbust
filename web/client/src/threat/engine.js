@@ -198,6 +198,21 @@ export function parseSha256(text) {
 
 // ------------------------------------------------------------ helpers
 
+/** "com.samsung.accessory.x" → "com.samsung" (the maker's part of the name). */
+export const vendorPrefix = (pkg) => String(pkg).split(".").slice(0, 2).join(".");
+
+/**
+ * Signed with a key the phone's firmware apps use, under a package name the
+ * same firmware apps use. AOSP names (android.*, com.android.*) don't count:
+ * some cheap firmwares are signed with Android's public test keys.
+ */
+export function makersOwn(app, certPrefixes) {
+  if (app.source === "pm") return false;        // no certificates in the fallback
+  const pre = vendorPrefix(app.pkg);
+  if (/^(android|com\.android)$/.test(pre) || !pre.includes(".")) return false;
+  return (app.cert256 || []).some((c) => certPrefixes.get(c)?.has(pre));
+}
+
 export function isSideloaded(app, systemPkgs) {
   if (app.system) return false;
   const i = app.installer || "";
@@ -245,8 +260,17 @@ export function analyse(snap, iocs, now = Date.now()) {
     .map((a) => a.pkg));
   // Certificates the phone's own firmware is signed with (OEM + Google).
   const systemCerts = new Set();
-  for (const a of snap.apps.values())
-    if (a.system) for (const c of a.cert256 || []) systemCerts.add(c);
+  // And which makers' names go with each of those certificates: a Samsung
+  // key signs com.samsung.* / com.sec.* firmware apps, and so on.
+  const certPrefixes = new Map();
+  for (const a of snap.apps.values()) {
+    if (!a.system) continue;
+    for (const c of a.cert256 || []) {
+      systemCerts.add(c);
+      if (!certPrefixes.has(c)) certPrefixes.set(c, new Set());
+      certPrefixes.get(c).add(vendorPrefix(a.pkg));
+    }
+  }
 
   const accPkgs = new Map(snap.accessibility.map((c) => [c.split("/")[0], c]));
   const lisPkgs = new Map(snap.listeners.map((c) => [c.split("/")[0], c]));
@@ -301,6 +325,12 @@ export function analyse(snap, iocs, now = Date.now()) {
     // System apps beyond indicator matching are the phone's own; heuristics
     // on them are mostly noise. Updated system apps are still the OEM's.
     if (a.system) continue;
+    // The phone maker's own add-ons, installed later by one of its apps rather
+    // than a store (Samsung's Galaxy Buds / Watch / Ring plugins come from
+    // Galaxy Wearable, have no icon and read notifications to pass them on).
+    // Signed with the same key as the maker's firmware and named like it:
+    // nobody else can do that. Indicator matches above still apply.
+    if (makersOwn(a, certPrefixes)) continue;
     const perms = a.perms || [];
     const sms = has(perms, SMS), loc = has(perms, LOCATION),
           mic = has(perms, MIC), calls = has(perms, CALLS), cam = has(perms, CAMERA);
