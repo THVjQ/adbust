@@ -54,10 +54,13 @@ jobs:
       - name: Smoke test the frozen helper
         shell: pwsh
         working-directory: ios-helper
+        timeout-minutes: 8   # a hang here must fail the step, never stall for hours
         run: |
           $exe = "build\pyi\SOS iOS Helper\SOS iOS Helper.exe"
-          # The bundled tools must run inside the frozen build.
-          $p = Start-Process -FilePath $exe -ArgumentList "--run","pymobiledevice3","lockdown","--help" -NoNewWindow -Wait -PassThru -RedirectStandardOutput pmd.txt -RedirectStandardError pmd-err.txt
+          # The bundled tools must run inside the frozen build. `version` exits
+          # straight away; `lockdown --help` was tried to exercise the tunnel
+          # import but hangs headless (wintun), which silently skipped Release.
+          $p = Start-Process -FilePath $exe -ArgumentList "--run","pymobiledevice3","version" -NoNewWindow -Wait -PassThru -RedirectStandardOutput pmd.txt -RedirectStandardError pmd-err.txt
           Get-Content pmd.txt, pmd-err.txt
           if ($p.ExitCode -ne 0) { throw "pymobiledevice3 inside the build failed" }
           $p = Start-Process -FilePath $exe -ArgumentList "--run","mvt-ios","version" -NoNewWindow -Wait -PassThru -RedirectStandardOutput mvt.txt -RedirectStandardError mvt-err.txt
