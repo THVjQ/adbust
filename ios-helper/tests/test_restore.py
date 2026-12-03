@@ -25,14 +25,14 @@ class FakeTools:
     def run(self, tool, args, timeout=60, on_line=None):
         self.calls.append((tool, list(args)))
         a = list(args)
-        if tool == "idevicerestore":
-            self.phone["restored_erase"] = "-e" in a
+        udid = a[a.index("--udid") + 1] if "--udid" in a else None
+        if a[:2] == ["restore", "restore"]:
+            self.phone["restored_erase"] = "--erase" in a
             self.phone["restored_ipsw"] = a[-1]
             if on_line:
                 for pct in (10, 55, 100):
                     on_line(f"Progress: {pct}%")
             return 0, "Restore succeeded", ""
-        udid = a[a.index("--udid") + 1] if "--udid" in a else None
         if a[:2] == ["usbmux", "list"]:
             return 0, json.dumps([{"UniqueDeviceID": UDID, "DeviceName": self.phone["name"],
                                    "ProductType": IDENT, "ProductVersion": self.phone["ios"]}]), ""

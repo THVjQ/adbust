@@ -283,16 +283,20 @@ class Device:
 
     def restore_firmware(self, ipsw, erase, on_percent, udid=None):
         """Flash an IPSW. erase=False is an *update* install that keeps the data
-        partition (the tech must know the passcode); erase=True wipes it. Uses
-        idevicerestore, the standard tool for this (erase: -e, update: no flag).
-        The exact tool/flags are confirmed on a real iPhone before this ships;
-        the one call lives here so that's a one-line change."""
+        partition (the tech must know the passcode); erase=True wipes it.
+
+        Uses pymobiledevice3's own restore (the tool bundled with the helper):
+          erase:  pymobiledevice3 restore restore --erase <ipsw>
+          update: pymobiledevice3 restore restore <ipsw>
+        The restore puts the device into recovery itself and auto-detects the
+        single connected iPhone. The exact subcommand/flags are confirmed on the
+        first real iPhone; the one call lives here so that's a quick change."""
         def line(s):
             m = re.search(r"(\d{1,3}(?:\.\d+)?)%", s)
             if m:
                 on_percent(min(100.0, float(m.group(1))))
-        args = (["-e"] if erase else []) + [str(ipsw)]
-        rc, out, err = self.tools.run("idevicerestore", args, timeout=6 * 3600, on_line=line)
+        args = ["restore", "restore"] + (["--erase"] if erase else []) + [str(ipsw)]
+        rc, out, err = self.tools.run("pymobiledevice3", args, timeout=6 * 3600, on_line=line)
         if rc != 0:
             raise DeviceError("error", (err or out or "restore failed").strip()[:300])
         return out
