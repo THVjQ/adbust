@@ -6,7 +6,7 @@ import {
   authed, call, DOWNLOAD_MAC_URL, DOWNLOAD_URL, versionLess,
 } from "./threat/ios.js";
 
-const MIN = "1.3.0";                 // firmware restore landed in the helper here
+const MIN = "1.3.1";                 // firmware restore landed in the helper here
 const $ = (s) => document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MB = (n) => `${Math.round((n || 0) / 1048576)} MB`;

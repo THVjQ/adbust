@@ -16,7 +16,7 @@ python -m venv .venv-build
 .\.venv-build\Scripts\pyinstaller --noconfirm --clean --onedir --windowed `
   --name "SOS iOS Helper" `
   --collect-all pymobiledevice3 --collect-all mvt --collect-all pyiosbackup --collect-all pillow_heif `
-  --collect-all iphone_backup_decrypt --collect-all tld --collect-data certifi `
+  --collect-all iphone_backup_decrypt --collect-all tld --collect-all pytun_pmd3 --collect-data certifi `
   --collect-submodules soshelper `
   --distpath build\pyi --workpath build\pyi-work `
   sos_ios_helper.py

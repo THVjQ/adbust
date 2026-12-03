@@ -4,7 +4,7 @@ import {
   authed, call, DOWNLOAD_URL, pair, rawFetch, versionLess,
 } from "../threat/ios.js";
 
-export const MIN_DATA_HELPER = "1.1.0";
+export const MIN_DATA_HELPER = "1.3.1";
 export const THUMBS_HELPER = "1.2.0";        // photo previews in the picker
 export { versionLess };
 export { DOWNLOAD_URL, pair };

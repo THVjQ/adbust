@@ -5,7 +5,7 @@
 export const HELPER_PORT = 47320;
 export const HELPER_URL = `http://127.0.0.1:${HELPER_PORT}`;
 // Bump when the page starts relying on something a newer helper added.
-export const MIN_HELPER_VERSION = "1.0.0";
+export const MIN_HELPER_VERSION = "1.3.1";
 export const DOWNLOAD_URL =
   "https://github.com/THVjQ/adbust/releases/latest/download/SOS-iOS-Helper-Setup.exe";
 export const DOWNLOAD_MAC_URL =
