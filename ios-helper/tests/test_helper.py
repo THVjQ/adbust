@@ -121,6 +121,12 @@ class FakeTools:
                     return 1, "", "wrong password"
                 p["encrypted"] = False
             return 0, "", ""
+        if a[:2] == ["diagnostics", "battery"]:
+            return 0, json.dumps({"IOPMPowerSource": {
+                "DesignCapacity": 3000, "AppleRawMaxCapacity": 2700,
+                "CycleCount": 214}}), ""
+        if a[:2] == ["crash", "ls"]:
+            return 0, "\n".join(p.get("crashes", [])), ""
         if a[:2] == ["backup2", "backup"]:
             d = Path(a[-1]) / UDID
             d.mkdir(parents=True)
@@ -219,6 +225,18 @@ class Flow(unittest.TestCase):
     def test_unplugged(self):
         h = make_helper({"plugged": False})
         self.assertEqual(h.status()["state"], "none")
+
+    def test_devtest_auto_readings(self):
+        phone = {"trusted": True,
+                 "crashes": ["panic-full-2026-01-01.ips", "JetsamEvent.ips",
+                             "panic-base.ips"]}
+        h = make_helper(phone)
+        d = h.devtest({})
+        self.assertEqual(d["model"], "iPhone14,5")
+        self.assertEqual(d["serial"], "F2LXXXX")
+        self.assertEqual(d["battery"]["cycle_count"], 214)
+        self.assertEqual(d["battery"]["max_capacity_pct"], 90)  # 2700/3000
+        self.assertEqual(d["panics"], 2)                        # two panic-*.ips
 
     def wait(self, h, job, states=("done", "error", "needs_password", "cancelled")):
         for _ in range(200):

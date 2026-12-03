@@ -105,6 +105,11 @@ export async function present() {
 export const pair = (udid) =>
   authed("/ios/pair", { method: "POST", body: { udid }, timeout: 60000 });
 
+// Post-repair auto readings (helper 1.4.0+): identity, battery health, cycles,
+// panic logs. Best-effort — the /devtest page falls back to manual if it 404s.
+export const deviceTest = (udid) =>
+  authed("/ios/devtest", { method: "POST", body: { udid }, timeout: 60000 });
+
 export const quickScan = (udid, iocs) =>
   authed("/ios/scan/quick", {
     method: "POST", timeout: 180000,

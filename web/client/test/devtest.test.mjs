@@ -5,7 +5,8 @@ import {
   blankReport, reportHtml, reportJson, reportName, setResult, summary, TESTS,
 } from "../src/devtest/report.js";
 import {
-  battery, bluetooth, cellular, charging, moisture, nfc, wifi, wirelessCharging,
+  battery, biometric, bluetooth, cameras, cellular, charging, haptics,
+  moisture, nfc, sensors, storage, wifi, wirelessCharging,
 } from "../src/devtest/sweep.js";
 
 test("report: blank, set results, summary", () => {
@@ -70,6 +71,40 @@ test("wifi / bluetooth / nfc", () => {
   assert.equal(nfc("mState=on").result, "pass");
   assert.equal(nfc("Can't find service: nfc").result, "skip");
   assert.match(nfc("Can't find service: nfc").note, /No NFC/);
+});
+
+test("cameras: count + facing", () => {
+  assert.equal(cameras("Camera 0 information:\n Facing: BACK\nCamera 1 information:\n Facing: FRONT").result, "pass");
+  assert.match(cameras("Camera 0 information:\n Facing: BACK\nCamera 1 information:\n Facing: FRONT").note, /front \+ back/);
+  assert.equal(cameras("Number of camera devices: 3").result, "pass");
+  assert.equal(cameras("Camera 0 information:\n Facing: BACK").result, "skip");
+  assert.equal(cameras("").result, "skip");
+});
+
+test("biometric: hardware present", () => {
+  assert.equal(biometric("Sensor id 0: ... enrolledCount=2").result, "pass");
+  assert.match(biometric("getEnrolledFingerprints\nFaceManager hasEnrolledFace").note, /fingerprint \+ face/);
+  assert.equal(biometric("nothing here").result, "skip");
+});
+
+test("sensors: core present vs missing", () => {
+  assert.equal(sensors("accelerometer\ngyroscope\nproximity\nlight\nmagnetometer").result, "pass");
+  assert.equal(sensors("gyroscope only\nlight").result, "fail");
+  assert.match(sensors("accelerometer\nproximity").note, /accelerometer/);
+  assert.equal(sensors("").result, "skip");
+});
+
+test("storage: free space", () => {
+  assert.equal(storage("/dev/block/dm-5  115000000 40000000 70000000  37% /data").result, "pass");
+  assert.match(storage("/dev/block/dm-5  115000000 40000000 70000000  37% /data").note, /GB free/);
+  assert.equal(storage("/dev/block/dm-5  115000000 114500000 500000  99% /data").result, "fail");
+  assert.equal(storage("no data line").result, "skip");
+});
+
+test("haptics: always a prompt", () => {
+  assert.equal(haptics("done").result, "skip");
+  assert.equal(haptics("done").how, "prompt");
+  assert.match(haptics("Unknown command").note, /Settings/);
 });
 
 test("moisture: fail on wet, pass on dry, skip on unknown", () => {

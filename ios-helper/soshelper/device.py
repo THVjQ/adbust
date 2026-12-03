@@ -203,6 +203,45 @@ class Device:
         """Shows "Trust This Computer?" on the iPhone. Raises until tapped."""
         self._pmd(["lockdown", "pair"], udid, timeout=40, want_json=False)
 
+    def battery_health(self, udid):
+        """Battery health % and cycle count from `diagnostics battery`.
+
+        Apple exposes DesignCapacity, AppleRawMaxCapacity (what it now holds)
+        and CycleCount. Health % = max / design * 100. Keys sometimes sit a
+        level down, so it's searched recursively. Confirmed against a real
+        iPhone on first use; this one call is where any fix lands."""
+        raw = self._pmd(["diagnostics", "battery"], udid, timeout=40)
+
+        def find(obj, key):
+            if isinstance(obj, dict):
+                for k, v in obj.items():
+                    if k == key and isinstance(v, (int, float)):
+                        return v
+                    r = find(v, key)
+                    if r is not None:
+                        return r
+            elif isinstance(obj, list):
+                for v in obj:
+                    r = find(v, key)
+                    if r is not None:
+                        return r
+            return None
+
+        design = find(raw, "DesignCapacity")
+        maxcap = find(raw, "AppleRawMaxCapacity") or find(raw, "MaxCapacity")
+        cycles = find(raw, "CycleCount")
+        pct = round(maxcap / design * 100) if design and maxcap else None
+        return {"max_capacity_pct": pct, "cycle_count": cycles,
+                "design_mah": design, "max_mah": maxcap}
+
+    def panic_count(self, udid):
+        """How many panic / crash logs the iPhone is holding (a sign of a bad
+        board or part). Best-effort — 0 if the crash service answers empty."""
+        out = self._pmd(["crash", "ls"], udid, timeout=60, want_json=False)
+        panics = [l for l in out.splitlines()
+                  if re.search(r"panic", l, re.I) and l.strip().lower().endswith((".ips", ".panic", ".plist"))]
+        return len(panics)
+
     def apps(self, udid):
         return self._pmd(["apps", "list", "--type", "Any"], udid, timeout=90)
 

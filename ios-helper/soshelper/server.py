@@ -4,6 +4,7 @@
     GET  /ios/status        helper version + connected iPhone and its state
     POST /ios/hello         -> {token}; the page keeps it and sends it back
     POST /ios/pair          ask the iPhone to trust this computer
+    POST /ios/devtest       auto readings for the post-repair test (1.4.0+)
     POST /ios/scan/quick    apps, profiles, supervision, jailbreak hints
     POST /ios/scan/deep     encrypted backup + MVT; -> {job}
     GET  /ios/job/<id>      progress / result
@@ -200,6 +201,32 @@ class Helper:
             return {"state": "ready", "message": "Trusted."}
         except DeviceError as e:
             return {"state": e.code, "message": str(e)}
+
+    # ------------------------------------------------------------ device test
+    def devtest(self, body):
+        """Auto readings for the post-repair test: identity, battery health,
+        cycle count and panic-log count. Each extra reading is best-effort so
+        a locked/old iPhone still returns what it can."""
+        udid = self._udid(body)
+        info = self.device.info(udid)
+        out = {
+            "model": info.get("ProductType", ""),
+            "name": info.get("DeviceName", ""),
+            "ios": info.get("ProductVersion", ""),
+            "serial": info.get("SerialNumber", ""),
+            "imei": info.get("InternationalMobileEquipmentIdentity")
+                    or info.get("InternationalMobileEquipmentIdentity2") or "",
+            "activation_state": info.get("ActivationState", ""),
+        }
+        try:
+            out["battery"] = self.device.battery_health(udid)
+        except DeviceError as e:
+            out["battery_error"] = e.code
+        try:
+            out["panics"] = self.device.panic_count(udid)
+        except DeviceError:
+            pass
+        return out
 
     # ------------------------------------------------------------ quick
     def quick(self, body):
@@ -526,6 +553,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/ios/pair":
                 return self._send(self.helper.pair(body))
+            if path == "/ios/devtest":
+                return self._send(self.helper.devtest(body))
             if path == "/ios/scan/quick":
                 return self._send(self.helper.quick(body))
             if path == "/ios/scan/deep":

@@ -18,8 +18,10 @@ export const TESTS = [
   { key: "earpiece", name: "Earpiece", group: "Audio" },
   { key: "mic", name: "Microphone(s)", group: "Audio" },
   { key: "biometric", name: "Face / fingerprint", group: "Security" },
+  { key: "sensors", name: "Motion / proximity sensors", group: "Sensors" },
   { key: "buttons", name: "Volume, power, home", group: "Buttons" },
   { key: "mute", name: "Silence / mute switch", group: "Buttons" },
+  { key: "haptics", name: "Vibration / haptics", group: "Buttons" },
   { key: "nfc", name: "NFC", group: "Radios" },
   { key: "charge_wired", name: "Wired charging", group: "Power" },
   { key: "charge_wireless", name: "Wireless charging", group: "Power" },
@@ -28,6 +30,7 @@ export const TESTS = [
   { key: "wifi", name: "Wi-Fi", group: "Radios" },
   { key: "bluetooth", name: "Bluetooth", group: "Radios" },
   { key: "battery", name: "Battery health", group: "Power" },
+  { key: "storage", name: "Storage", group: "Condition" },
   { key: "parts", name: "Genuine parts", group: "Condition" },
 ];
 

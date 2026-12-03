@@ -106,7 +106,75 @@ export function moisture(text) {
   return R("skip", "No moisture sensor reading — check the liquid-damage indicator by eye.", "manual");
 }
 
+/** `dumpsys media.camera` → how many cameras the system can see and their facing. */
+export function cameras(text) {
+  const t = text || "";
+  // Number of camera devices the service has registered.
+  const ids = new Set((t.match(/Camera\s+(\d+)\s+(?:information|state|resource)/gi) || [])
+    .map((m) => m.match(/\d+/)[0]));
+  const count = ids.size || (num(grab(t, /Number of camera devices:\s*(\d+)/)) || 0);
+  const back = /Facing:\s*(BACK|0\b)/i.test(t) || /lensFacing=(BACK|1)/i.test(t);
+  const front = /Facing:\s*(FRONT|1\b)/i.test(t) || /lensFacing=(FRONT|0)/i.test(t);
+  if (count >= 2 || (back && front)) return R("pass", `${count || 2} cameras detected${back && front ? " (front + back)" : ""}.`);
+  if (count === 1) return R("skip", "Only 1 camera detected — check the other module. Open the camera app to confirm.", "prompt");
+  if (!t) return R("skip", "Couldn't read the cameras — open the camera app and check each lens.", "prompt");
+  return R("skip", "Cameras not reported — open the camera app and check each lens.", "prompt");
+}
+
+/** `dumpsys fingerprint` + `dumpsys face` → is the biometric hardware present? */
+export function biometric(text) {
+  const t = text || "";
+  const fp = /Sensor\s*(?:id|Id|ID)?\s*[:=]?\s*\d|HAL\s*(?:dead|service|present)|fingerprint.*(?:sensor|HAL)|authenticatorId|enrolledCount|getEnrolledFingerprints/i.test(t);
+  const face = /Face(?:Service)?.*(?:sensor|HAL)|FaceManager|hasEnrolledFace|faceAuth/i.test(t);
+  const found = [fp && "fingerprint", face && "face"].filter(Boolean).join(" + ");
+  if (found) return R("pass", `Biometric hardware detected (${found}). Confirm it unlocks.`, "prompt");
+  return R("skip", "No biometric hardware reported — enrol a finger/face and test the unlock.", "prompt");
+}
+
+/** `dumpsys sensorservice` → are the core motion/position sensors present? */
+export function sensors(text) {
+  const t = text || "";
+  const has = (re) => re.test(t);
+  const found = {
+    accelerometer: has(/accelerom/i),
+    gyroscope: has(/gyroscop/i),
+    proximity: has(/proximit/i),
+    light: has(/\blight\b|ambient.?light|ALS\b/i),
+    magnetometer: has(/magnet|compass/i),
+  };
+  const present = Object.entries(found).filter(([, v]) => v).map(([k]) => k);
+  const missing = Object.entries(found).filter(([, v]) => !v).map(([k]) => k);
+  if (!t || present.length === 0) return R("skip", "Couldn't read the sensors — check manually.", "manual");
+  // Accelerometer + proximity are the ones a screen/flex repair most often disturbs.
+  if (found.accelerometer && found.proximity) {
+    return R("pass", `Sensors present: ${present.join(", ")}.${missing.length ? ` Not seen: ${missing.join(", ")}.` : ""}`);
+  }
+  return R("fail", `Missing core sensor(s): ${missing.join(", ")}. Present: ${present.join(", ") || "none"}.`);
+}
+
+/** `df -k /data` → free space on the data partition (health / usable). */
+export function storage(text) {
+  const line = (text || "").split(/\r?\n/).find((l) => /\/data\b/.test(l) && /\d/.test(l));
+  const cols = line ? line.trim().split(/\s+/) : [];
+  // 1K-blocks: Filesystem Size Used Avail Use% Mounted — Avail is col 3 (0-based).
+  const availKb = cols.length >= 4 ? num(cols[cols.length - 3]) : null;
+  if (availKb == null) return R("skip", "Couldn't read storage — check in Settings.", "manual");
+  const freeGb = availKb / 1024 / 1024;
+  if (freeGb < 1) return R("fail", `Only ${freeGb.toFixed(1)} GB free on the data partition.`);
+  return R("pass", `${freeGb.toFixed(1)} GB free on the data partition.`);
+}
+
+/** Buzz the vibration motor so the tech can confirm it works. Side-effect, not a read. */
+export function haptics(text) {
+  const t = text || "";
+  if (/noperm|not found|Unknown command|Exception/i.test(t) && !/done/i.test(t)) {
+    return R("skip", "Couldn't trigger the motor automatically — set a short vibration in Settings to test.", "prompt");
+  }
+  return R("skip", "The phone should have buzzed just now — tap Pass if it did.", "prompt");
+}
+
 // Which read-only command feeds each check. The page runs these over adb.
+// (haptics fires the vibrator — a harmless side-effect, nothing is changed.)
 export const SWEEP = [
   { key: "battery", cmd: "dumpsys battery", parse: battery },
   { key: "charge_wired", cmd: "dumpsys battery", parse: charging },
@@ -115,5 +183,10 @@ export const SWEEP = [
   { key: "wifi", cmd: "dumpsys wifi", parse: wifi },
   { key: "bluetooth", cmd: "dumpsys bluetooth_manager", parse: bluetooth },
   { key: "nfc", cmd: "dumpsys nfc", parse: nfc },
+  { key: "cameras", cmd: "dumpsys media.camera", parse: cameras },
+  { key: "biometric", cmd: "dumpsys fingerprint; dumpsys face", parse: biometric },
+  { key: "sensors", cmd: "dumpsys sensorservice", parse: sensors },
+  { key: "storage", cmd: "df -k /data", parse: storage },
+  { key: "haptics", cmd: "cmd vibrator vibrate 600 2>/dev/null; cmd vibrator_manager synced 600 2>/dev/null; echo done", parse: haptics },
   { key: "moisture", cmd: "dumpsys battery; dumpsys usb", parse: moisture, into: "liquid" },
 ];

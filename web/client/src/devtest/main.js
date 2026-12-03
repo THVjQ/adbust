@@ -10,6 +10,7 @@ import {
   blankReport, reportHtml, reportJson, reportName, setResult, summary, TESTS,
 } from "./report.js";
 import { SWEEP } from "./sweep.js";
+import * as helper from "../threat/ios.js";
 import qrcode from "qrcode-generator";
 
 const $ = (s) => document.querySelector(s);
@@ -138,11 +139,11 @@ function pickAndroid() {
 
 function pickIphone() {
   S.info = { name: "iPhone / iPad", platform: "ios" };
-  $("#dev").textContent = "iPhone / iPad · manual test";
+  $("#dev").textContent = "iPhone / iPad";
   S.report = blankReport({ device: { name: "iPhone / iPad" }, platform: "ios" });
   step("run");
   $("#qr-card").hidden = false;
-  $("#resweep").hidden = true;
+  $("#resweep").hidden = false;   // on iPhone it re-reads via the helper
   try {
     const url = location.origin + "/screentest";
     const qr = qrcode(0, "M"); qr.addData(url); qr.make();
@@ -150,6 +151,56 @@ function pickIphone() {
     $("#qr-img").dataset.url = url;
   } catch { /* qr is a convenience */ }
   render();
+  iosAuto();   // best-effort: fill battery/serial from the helper if it's here
+}
+
+/** Pull battery health, cycle count, identity and panic logs off the iPhone
+ *  via the SOS iOS Helper (1.4.0+). Everything is best-effort: if the helper
+ *  isn't there, or the phone isn't trusted, the QR + manual flow still works. */
+async function iosAuto() {
+  $("#resweep").disabled = true;
+  status("Reading the iPhone over USB…");
+  try {
+    if (!(await helper.present())) {
+      status("No helper on this PC — screen & touch work via the QR, tick the rest by hand. "
+        + "Install the SOS iOS Helper for auto battery, cycles and serial.", "ask");
+      return;
+    }
+    let d;
+    try {
+      d = await helper.deviceTest();
+    } catch (e) {
+      if (e.code === "none") return status("Plug the iPhone into this PC over USB, then press Re-read the phone.", "ask");
+      if (e.code === "trust" || e.status === 409) return status("Unlock the iPhone and tap “Trust”, then press Re-read the phone.", "ask");
+      if (e.status === 404) return status("The installed helper is too old for auto readings — update it. Screen & touch still work via the QR.", "ask");
+      throw e;
+    }
+    S.info = { name: d.name || "iPhone / iPad", model: d.model, serial: d.serial,
+               imei: d.imei, os: d.ios, platform: "ios" };
+    Object.assign(S.report.device, { name: S.info.name, model: d.model || "",
+      serial: d.serial || "", imei: d.imei || "", os: d.ios || "" });
+    $("#dev").textContent = `${d.name || d.model || "iPhone"}${d.ios ? ` · iOS ${d.ios}` : ""}`;
+
+    const b = d.battery || {};
+    if (b.max_capacity_pct != null) {
+      const ok = b.max_capacity_pct >= 80;
+      setResult(S.report, "battery", { result: ok ? "pass" : "fail", how: "auto",
+        note: `Health ${b.max_capacity_pct}%${b.cycle_count != null ? `, ${b.cycle_count} cycles` : ""}.` });
+    } else if (b.cycle_count != null) {
+      setResult(S.report, "battery", { result: "skip", how: "auto", note: `${b.cycle_count} charge cycles (health unreadable).` });
+    }
+    if (typeof d.panics === "number") {
+      setResult(S.report, "parts", {
+        result: d.panics ? "skip" : "pass", how: d.panics ? "prompt" : "auto",
+        note: d.panics ? `${d.panics} panic log(s) on the phone — check for a board/part fault.` : "No panic logs." });
+    }
+    render();
+    status("Battery, serial and panic logs read automatically. Do the screen & touch test on the phone, then tick the rest.", "ok");
+  } catch (e) {
+    status("Couldn't read the iPhone automatically — use the QR screen test and tick by hand. " + (e?.message || ""), "ask");
+  } finally {
+    $("#resweep").disabled = false;
+  }
 }
 
 function init() {
@@ -162,7 +213,7 @@ function init() {
     try { const d = await manager.requestDevice(); if (d) connect(d); }
     catch (e) { status(e?.message || String(e), "error"); }
   });
-  $("#resweep").addEventListener("click", sweep);
+  $("#resweep").addEventListener("click", () => (S.report?.platform === "ios" ? iosAuto() : sweep()));
   $("#download").addEventListener("click", download);
   $("#print").addEventListener("click", print);
   navigator.usb?.addEventListener("connect", async () => {
