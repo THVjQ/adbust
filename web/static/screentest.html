@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Screen &amp; touch test</title>
+<meta name="theme-color" content="#000000">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 16px/1.4 -apple-system, system-ui, sans-serif;
+    background: #000; color: #fff; -webkit-user-select: none; user-select: none; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  .pad { padding: max(16px, env(safe-area-inset-top)) 18px 18px; }
+  h1 { font-size: 22px; margin: 6px 0; }
+  p { color: #bbb; margin: 6px 0; }
+  button { font: inherit; font-weight: 600; padding: 14px 20px; border-radius: 12px; border: none;
+    background: #2b7fd0; color: #fff; margin-top: 10px; }
+  button.ghost { background: #222; }
+  .menu button { display: block; width: 100%; text-align: left; margin: 8px 0; background: #1a1a1a; }
+  .menu .done { color: #4ade80; float: right; }
+  /* colour screen */
+  #colour { position: fixed; inset: 0; display: none; align-items: flex-end; justify-content: center; }
+  #colour .tip { margin-bottom: max(30px, env(safe-area-inset-bottom)); background: rgba(0,0,0,.55);
+    padding: 10px 16px; border-radius: 20px; font-size: 14px; }
+  /* touch grid */
+  #touch { position: fixed; inset: 0; display: none; grid-gap: 2px; padding: 2px; background: #000; }
+  .cell { background: #1e1e1e; border-radius: 4px; touch-action: none; }
+  .cell.hit { background: #2b7fd0; }
+  #touch-done { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    display: none; z-index: 2; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="pad">
+    <h1>Screen &amp; touch test</h1>
+    <p>Run each check on this phone, then tell the tech the result. Nothing is saved or sent.</p>
+    <div class="menu" id="menu">
+      <button data-go="colour">1 · Colour screens <span class="done" data-done="colour" hidden>✓</span>
+        <br><small>Look for dead pixels / patches</small></button>
+      <button data-go="touch">2 · Touch grid <span class="done" data-done="touch" hidden>✓</span>
+        <br><small>Drag a finger over every square</small></button>
+      <button data-go="sound" class="ghost">3 · Play a test tone</button>
+    </div>
+  </div>
+</div>
+
+<div id="colour"><div class="tip">Tap to change colour · swipe down / back to finish</div></div>
+<div id="touch"></div>
+<button id="touch-done">Done — all squares lit?</button>
+
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const mark = (k) => { const d = document.querySelector(`[data-done="${k}"]`); if (d) d.hidden = false; };
+
+  // --- colour screens
+  const COLOURS = ["#ff0000", "#00ff00", "#0000ff", "#ffffff", "#000000", "#808080"];
+  let ci = 0;
+  const colour = $("#colour");
+  function openColour() {
+    ci = 0; colour.style.background = COLOURS[0]; colour.style.display = "flex";
+  }
+  colour.addEventListener("click", () => {
+    ci++;
+    if (ci >= COLOURS.length) { colour.style.display = "none"; mark("colour"); return; }
+    colour.style.background = COLOURS[ci];
+  });
+
+  // --- touch grid
+  const touch = $("#touch"), tdone = $("#touch-done");
+  function openTouch() {
+    const cols = Math.max(4, Math.round(window.innerWidth / 70));
+    const rows = Math.max(7, Math.round(window.innerHeight / 70));
+    touch.style.display = "grid";
+    touch.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    touch.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    touch.replaceChildren();
+    for (let i = 0; i < cols * rows; i++) touch.append(Object.assign(document.createElement("div"), { className: "cell" }));
+    tdone.style.display = "block";
+  }
+  const hit = (x, y) => { const e = document.elementFromPoint(x, y); if (e && e.classList.contains("cell")) e.classList.add("hit"); };
+  touch.addEventListener("touchmove", (e) => { for (const t of e.touches) hit(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
+  touch.addEventListener("touchstart", (e) => { for (const t of e.touches) hit(t.clientX, t.clientY); }, { passive: true });
+  tdone.addEventListener("click", () => { touch.style.display = "none"; tdone.style.display = "none"; mark("touch"); });
+
+  // --- tone
+  function tone() {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = 440; g.gain.value = 0.2; o.connect(g); g.connect(ac.destination);
+      o.start(); setTimeout(() => { o.stop(); ac.close(); }, 1200);
+    } catch (e) { alert("Couldn't play a tone: " + e.message); }
+  }
+
+  document.getElementById("menu").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-go]"); if (!b) return;
+    ({ colour: openColour, touch: openTouch, sound: tone }[b.dataset.go])();
+  });
+})();
+</script>
+</body>
+</html>

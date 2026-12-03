@@ -25,8 +25,19 @@
     <p>This needs a browser that can talk to USB. Open it in Chrome or Edge.</p>
   </section>
 
+  <section data-step="pick" hidden>
+    <h1>Test a repaired phone</h1>
+    <p class="beta-note">New and still being tested. It builds a pass/fail report you can keep as proof the phone was checked.</p>
+    <div class="pick-phone">
+      <button id="pick-android" type="button"><b>Android phone</b>
+        <span>Reads the phone's sensors over USB — battery, charging, signal, Wi-Fi, Bluetooth, NFC, moisture — automatically, then you do the rest.</span></button>
+      <button id="pick-iphone" type="button"><b>iPhone / iPad</b>
+        <span>Screen and touch are tested on the phone via a QR code; you tick the rest. (Auto battery/parts readings are coming.)</span></button>
+    </div>
+  </section>
+
   <section data-step="connect" class="card hero" hidden>
-    <h1>Test a repaired Android phone</h1>
+    <div class="advtop"><h1>Test a repaired Android phone</h1><button id="connect-back" class="small">← Other phone</button></div>
     <p class="beta-note">New and still being tested. It reads the phone's own
       sensors over USB and builds a pass/fail report — nothing is changed on the phone.</p>
     <ol class="steps">
@@ -34,12 +45,21 @@
       <li><b>Developer options → USB debugging</b> on. Plug in, press the button, tap <b>Allow</b> on the phone.</li>
     </ol>
     <button id="connect" class="primary big">Connect phone</button>
-    <p class="hint">iPhone testing is coming separately.</p>
+
   </section>
 
   <div id="status" class="status" hidden></div>
 
   <section data-step="run" hidden>
+    <div id="qr-card" class="card" hidden>
+      <h2>On the iPhone: scan this with the Camera</h2>
+      <div class="qrwrap"><div id="qr-img"></div>
+        <ol class="hint">
+          <li>Open the <b>Camera</b> and point it at the code, tap the link (opens in Safari).</li>
+          <li>Run <b>Colour screens</b> (look for dead pixels) and the <b>Touch grid</b> (drag over every square).</li>
+          <li>Tick the results below. The test page saves nothing.</li>
+        </ol></div>
+    </div>
     <div class="card">
       <div class="who">
         <label>Tech <input id="tech" type="text" autocomplete="off" placeholder="your name"></label>

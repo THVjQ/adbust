@@ -340,3 +340,9 @@ a.tool svg { width: 48px; height: 48px; fill: none; stroke: var(--accent); strok
 .dt-note { flex: 1 1 140px; min-width: 100px; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
 .dt-row.fail { background: rgba(227,96,107,.07); }
 .verdictcard { margin-top: 14px; }
+
+/* devtest QR (screen/touch test on the phone) */
+.qrwrap { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+#qr-img { background: #fff; padding: 10px; border-radius: 10px; line-height: 0; }
+#qr-img svg { width: 200px; height: 200px; }
+.qrwrap ol { flex: 1; min-width: 220px; }

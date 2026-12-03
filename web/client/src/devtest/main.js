@@ -10,6 +10,7 @@ import {
   blankReport, reportHtml, reportJson, reportName, setResult, summary, TESTS,
 } from "./report.js";
 import { SWEEP } from "./sweep.js";
+import qrcode from "qrcode-generator";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -130,10 +131,33 @@ function print() {
   w.document.write(reportHtml(S.report)); w.document.close(); w.focus(); w.print();
 }
 
-function init() {
-  if (/iphone|ipad|android/.test(navigator.userAgent.toLowerCase())) return step("mobile");
+function pickAndroid() {
   if (!manager || !window.isSecureContext) return step("browser");
   step("connect");
+}
+
+function pickIphone() {
+  S.info = { name: "iPhone / iPad", platform: "ios" };
+  $("#dev").textContent = "iPhone / iPad · manual test";
+  S.report = blankReport({ device: { name: "iPhone / iPad" }, platform: "ios" });
+  step("run");
+  $("#qr-card").hidden = false;
+  $("#resweep").hidden = true;
+  try {
+    const url = location.origin + "/screentest";
+    const qr = qrcode(0, "M"); qr.addData(url); qr.make();
+    $("#qr-img").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    $("#qr-img").dataset.url = url;
+  } catch { /* qr is a convenience */ }
+  render();
+}
+
+function init() {
+  if (/iphone|ipad|android/.test(navigator.userAgent.toLowerCase())) return step("mobile");
+  step("pick");
+  $("#pick-android").addEventListener("click", pickAndroid);
+  $("#pick-iphone").addEventListener("click", pickIphone);
+  $("#connect-back")?.addEventListener("click", () => { S.adb = null; step("pick"); });
   $("#connect").addEventListener("click", async () => {
     try { const d = await manager.requestDevice(); if (d) connect(d); }
     catch (e) { status(e?.message || String(e), "error"); }
