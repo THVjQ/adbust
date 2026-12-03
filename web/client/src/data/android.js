@@ -10,7 +10,7 @@ import { ReadableStream } from "@yume-chan/stream-extra";
 import { parseVcf } from "./formats.js";
 import {
   ANDROID_CALL, contentError, parseApkPaths, parseDfFree, parsePackages,
-  parseRows, parseStat, q, vcardBatches,
+  parseRows, parseStat, parseThumbs, q, vcardBatches,
 } from "./parse.js";
 
 export const ROOT = "/storage/emulated/0";
@@ -198,6 +198,37 @@ export class AndroidPhone {
     return parseStat(out)
       .filter((f) => cat !== "photos" || PHOTO_EXT.test(f.path))
       .map((f) => ({ ...f, rel: f.path.slice(ROOT.length + 1), cat }));
+  }
+
+  /**
+   * Previews for the picker: [{path, size}] → Map(path → {jpg: Uint8Array, dur}).
+   * Made on the phone (Thumbs in the dex); if that can't run, small
+   * JPEG/PNG/WebP photos are read whole and shrunk in the browser instead.
+   */
+  async thumbs(files) {
+    const paths = files.map((f) => f.path);
+    const out = new Map();
+    if (!paths.length) return out;
+    if (this.thumbsOk !== false) {
+      try {
+        await this.pushDex();
+        const list = `${TMP}-thumbs.txt`;
+        await this.write(list, new TextEncoder().encode(paths.join("\n") + "\n"));
+        const text = await this.sh(`CLASSPATH=${DEX} app_process / Thumbs ${list} 2>/dev/null`);
+        const got = parseThumbs(text);
+        if (!/^done/m.test(text)) throw new Error("no previews");
+        this.thumbsOk = true;
+        for (const [i, t] of got) if (paths[i]) out.set(paths[i], t);
+        return out;
+      } catch {
+        if (this.thumbsOk === undefined) this.thumbsOk = false;
+      }
+    }
+    for (const { path: p, size } of files) {
+      if (!/\.(jpe?g|png|webp|gif)$/i.test(p) || size > 8e6) continue;
+      try { out.set(p, { jpg: await this.readBytes(p), dur: 0, full: true }); } catch { /* skip */ }
+    }
+    return out;
   }
 
   /** Existing files under the given relative folders: Map(rel.toLowerCase() → size). */
@@ -484,6 +515,7 @@ export class AndroidPhone {
   }
 
   async cleanup() {
-    await this.sh(`rm -rf ${TMP} ${TMP}-contacts.jsonl ${DEX}`).catch(() => {});
+    this.dexReady = null;          // removed below; push it again next time
+    await this.sh(`rm -rf ${TMP} ${TMP}-contacts.jsonl ${TMP}-thumbs.txt ${DEX}`).catch(() => {});
   }
 }

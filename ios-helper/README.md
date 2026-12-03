@@ -65,6 +65,7 @@ each finding.
 | `GET /ios/devices` | every iPhone on USB, each with its own state |
 | `POST /data/export` | `{udid, what:[photos, contacts, messages, calls, calendar, apps], password?}` → `{job}`; the job's `result` lists everything, each file with an index |
 | `GET /data/job/<id>/file/<i>[?jpg=1]` | one exported file |
+| `GET /data/job/<id>/file/<i>?thumb=1` | small JPEG preview of an exported photo for the picker (1.2.0+; 204 for videos) |
 | `POST /data/job/<id>/done` | delete the export now |
 | `POST /data/clone` | `{from, to, password?}` → `{job}` |
 

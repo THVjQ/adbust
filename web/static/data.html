@@ -8,7 +8,7 @@
 <title>Phone data transfer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324435C'/%3E%3Cpath d='M8 12h13l-4-4M24 20H11l4 4' stroke='%2393C5E6' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=8">
-<link rel="stylesheet" href="data.css?v=1">
+<link rel="stylesheet" href="data.css?v=2">
 </head>
 <body>
 <header>
@@ -78,7 +78,15 @@
     <div id="status" class="status"></div>
 
     <div id="what" class="card" hidden>
-      <h2>3. What to copy</h2>
+      <div class="what-head"><h2>3. What to copy</h2>
+        <button id="rescan" class="small" hidden>Read again</button></div>
+      <div id="scan" class="scan" hidden>
+        <p id="scan-title" class="scan-title"></p>
+        <div class="pbar"><div id="scan-bar"></div></div>
+        <div id="scan-ask" class="status ask" hidden></div>
+        <ul id="scan-list" class="results"></ul>
+        <button id="scan-cancel" class="small danger" hidden>Stop</button>
+      </div>
       <div id="clone" class="clonebox" hidden>
         <label class="row"><input type="radio" name="mode" value="clone" checked>
           <span><b>Copy the whole iPhone</b> (recommended): everything, including texts,

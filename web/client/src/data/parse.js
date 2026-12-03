@@ -122,3 +122,19 @@ export function vcardBatches(keys, maxLen = 3000) {
 
 /** Single-quote for the Android shell. */
 export const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
+/** Thumbs output → Map(index → {jpg: Uint8Array, dur: ms}). */
+export function parseThumbs(text) {
+  const m = new Map();
+  for (const line of String(text).split("\n")) {
+    const r = /^t (\d+) (\d+) ([A-Za-z0-9+/=]+)\s*$/.exec(line);
+    if (!r) continue;
+    try {
+      const bin = atob(r[3]);
+      const b = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+      m.set(Number(r[1]), { jpg: b, dur: Number(r[2]) });
+    } catch { /* bad line */ }
+  }
+  return m;
+}

@@ -12,6 +12,7 @@
     POST /data/export       copy things off an iPhone (see transfer.py) -> {job}
     POST /data/clone        old iPhone -> new iPhone (backup + restore) -> {job}
     GET  /data/job/<id>/file/<i>[?jpg=1]   one exported file
+    GET  /data/job/<id>/file/<i>?thumb=1   a small JPEG preview of a photo (1.2.0+)
     POST /data/job/<id>/done               delete the export now
 
 Who may call it:
@@ -41,7 +42,7 @@ from pathlib import Path
 from . import VERSION
 from .device import Device, DeviceError, Mvt, Tools
 from .scan import analyse, mvt_findings
-from .transfer import DataJobs, to_jpeg
+from .transfer import DataJobs, thumbnail, to_jpeg
 
 PORT = int(os.environ.get("SOS_HELPER_PORT", "47320"))
 DEFAULT_ORIGINS = [
@@ -412,13 +413,22 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("body must be an object")
         return doc
 
-    def _file(self, jid, i, jpg):
+    def _file(self, jid, i, jpg, thumb=False):
         path = self.helper.data.file(jid, i)
         if path is None or not path.is_file():
             return self._send({"error": "no such file"}, HTTPStatus.NOT_FOUND)
         name = path.name
         data = None
-        if jpg and path.suffix.lower() in (".heic", ".heif"):
+        if thumb:
+            data = thumbnail(path)
+            if data is None:                 # a video, or not a picture: no preview
+                self.send_response(HTTPStatus.NO_CONTENT)
+                self._cors()
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            name = path.stem + "-preview.jpg"
+        elif jpg and path.suffix.lower() in (".heic", ".heif"):
             data = to_jpeg(path)
             if data is not None:
                 name = path.stem + ".jpg"
@@ -473,7 +483,8 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             if not self._gate():
                 return
-            return self._file(m.group(1), int(m.group(2)), "jpg=1" in self.path)
+            q = self.path.partition("?")[2].split("&")
+            return self._file(m.group(1), int(m.group(2)), "jpg=1" in q, "thumb=1" in q)
         m = re.fullmatch(r"/ios/job/([0-9a-f]{12})", path)
         if m:
             if not self._gate():

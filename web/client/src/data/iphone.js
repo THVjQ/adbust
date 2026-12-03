@@ -5,6 +5,8 @@ import {
 } from "../threat/ios.js";
 
 export const MIN_DATA_HELPER = "1.1.0";
+export const THUMBS_HELPER = "1.2.0";        // photo previews in the picker
+export { versionLess };
 export { DOWNLOAD_URL, pair };
 
 /** {version, devices:[{udid,name,model,ios,state,message}], outdated} or null. */
@@ -70,6 +72,11 @@ export async function* exportedFile(jobId, i, { jpg = false } = {}) {
   } finally {
     r.releaseLock?.();
   }
+}
+
+/** A small JPEG preview of an exported photo, as a Blob. */
+export async function thumbnail(jobId, i) {
+  return (await rawFetch(`/data/job/${jobId}/file/${i}?thumb=1`)).blob();
 }
 
 /** Whole exported file (small things: message attachments). */

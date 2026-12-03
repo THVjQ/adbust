@@ -445,7 +445,18 @@ class Http(unittest.TestCase):
             self.assertEqual(hdr["X-File-Name"], "IMG_0001.jpg")
         except ImportError:
             pass
+        try:
+            import pillow_heif  # noqa: F401
+            _, hdr, data = self.req(f"/data/job/{jid}/file/{heic['i']}?thumb=1")
+            self.assertEqual(data[:3], b"\xff\xd8\xff")
+            from PIL import Image
+            import io
+            self.assertLessEqual(max(Image.open(io.BytesIO(data)).size), 240)
+        except ImportError:
+            pass
         jpg = next(p for p in photos if p["rel"].endswith(".JPG"))
+        st, _, data = self.req(f"/data/job/{jid}/file/{jpg['i']}?thumb=1")   # not a real picture
+        self.assertEqual((st, data), (204, b""))
         _, _, data = self.req(f"/data/job/{jid}/file/{jpg['i']}")
         self.assertEqual(data, b"x" * 100)
         with self.assertRaises(urllib.error.HTTPError) as e:

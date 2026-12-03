@@ -129,6 +129,15 @@ to a new one, or to a USB drive. Nothing on the main page links to it
 | **Android** (WebUSB) | photos, music, files, contacts (added directly), texts + calls (via SMS Backup & Restore), calendar (.ics), apps (APKs) | photos/videos into Photos, contacts, calendar; music/files into Files; texts as a readable copy | everything, readable |
 | **iPhone** (helper) | photos (HEIC kept on Android 10+), contacts, iMessages/texts + calls (SMS Backup & Restore), calendar, app list | **whole-iPhone copy** (backup → restore) or photos/contacts/calendar | photos as JPG, contacts .vcf/.csv, messages as web pages with their photos, calls, calendar, app list |
 
+Step 3 reads the old phone first (Android: straight away, with a live list of
+what it's finding; iPhone: after "Read the iPhone", which runs the helper's
+export), then every category can be opened in a **picker**: photos and videos
+as a preview grid by month with folder chips (Camera, Screenshots, WhatsApp
+Images…), and contacts, chats, calls, events, songs, files and apps as lists,
+all with tick boxes and search (`data/inventory.js`, `data/picker.js`).
+Previews come from `Thumbs` in the on-phone dex (Android) or `?thumb=1` on the
+helper (iPhone, helper 1.2.0+; older helpers just show file names).
+
 How each part works:
 - **Android** is read and written over WebUSB with the phone's own tools:
   `find`/`stat` + adb sync for files (dates kept, hidden and `Android/` app

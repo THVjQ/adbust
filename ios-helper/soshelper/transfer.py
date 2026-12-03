@@ -79,6 +79,24 @@ def to_jpeg(path):
         return None
 
 
+def thumbnail(path, size=240):
+    """A small JPEG preview of a photo (HEIC too), or None (videos, damaged)."""
+    try:
+        import io
+        import pillow_heif
+        from PIL import Image, ImageOps
+        pillow_heif.register_heif_opener()
+        with Image.open(path) as im:
+            im.draft("RGB", (size * 2, size * 2))      # fast path for big JPEGs
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im.thumbnail((size, size))
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality=70)
+            return out.getvalue()
+    except Exception:
+        return None
+
+
 def version_tuple(v):
     try:
         return tuple(int(x) for x in str(v).split("."))

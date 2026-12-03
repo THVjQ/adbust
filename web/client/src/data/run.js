@@ -43,7 +43,7 @@ export class AndroidSource {
   async files(cat) {
     const list = await this.phone.listFiles(cat);
     return list.map((f) => ({
-      cat, rel: f.rel, name: f.rel.split("/").pop(), size: f.size, mtime: f.mtime,
+      cat, rel: f.rel, path: f.path, name: f.rel.split("/").pop(), size: f.size, mtime: f.mtime,
       heic: isHeic(f.rel), open: () => this.phone.readIter(f.path),
     }));
   }
@@ -58,6 +58,13 @@ export class AndroidSource {
   async calls() { return this.phone.calls(await this.names()); }
   async calendar() { return this.phone.calendar(); }
   async apps() { return this.phone.apps(); }
+  /** Previews for the picker: entries → Map(key → {jpg, dur}). */
+  async thumbs(ents) {
+    const got = await this.phone.thumbs(ents.map((e) => ({ path: e.item.path, size: e.size })));
+    const out = new Map();
+    for (const e of ents) if (got.has(e.item.path)) out.set(e.key, got.get(e.item.path));
+    return out;
+  }
   async finish() { await this.phone.cleanup(); }
 }
 
@@ -88,7 +95,7 @@ export class IPhoneSource {
   async files(cat) {
     if (cat !== "photos") return [];
     return (this.res?.photos || []).map((p) => ({
-      cat, rel: p.rel, name: p.name, size: p.size, mtime: p.mtime, heic: p.heic,
+      cat, rel: p.rel, i: p.i, name: p.name, size: p.size, mtime: p.mtime, heic: p.heic,
       open: ({ jpg = false } = {}) => iphone.exportedFile(this.job, p.i, { jpg: jpg && p.heic }),
     }));
   }
@@ -108,6 +115,23 @@ export class IPhoneSource {
   async calendar() { return this.need("calendar"); }
   async apps() { return this.need("apps"); }
   attachment(a) { return iphone.exportedFile(this.job, a.i); }
+  /** Previews (helper 1.2.0+; videos have none). */
+  async thumbs(ents) {
+    const out = new Map();
+    let k = 0;
+    const todo = ents.filter((e) => !e.video);
+    const worker = async () => {
+      while (k < todo.length) {
+        const e = todo[k++];
+        try {
+          const blob = await iphone.thumbnail(this.job, e.item.i);
+          if (blob.size) out.set(e.key, { blob });
+        } catch { /* none */ }
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    return out;
+  }
   async finish() { if (this.job) await iphone.finishExport(this.job); }
 }
 

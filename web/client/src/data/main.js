@@ -11,6 +11,8 @@ import { AndroidSink, AndroidSource, FolderSink, IPhoneSource, LinkSink, plural 
 import { createRoom, Link } from "./link.js";
 import { startReceive } from "./receive.js";
 import { esc, humanSize } from "./formats.js";
+import { chosen, describe, entries, recommended, sizeOf } from "./inventory.js";
+import { openPicker, resetThumbs, strip } from "./picker.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -29,8 +31,8 @@ const pickFolder = () => (T.pickFolder ? T.pickFolder(FolderTarget) : FolderTarg
 
 const S = {
   src: null, dst: null,        // {kind, phone|dev|target, name}
-  survey: null,                // Android source counts
-  apps: null,                  // Android source apps (for app picking)
+  inv: null, sel: {}, err: {},  // what's on the old phone, and what's ticked
+  touched: new Set(), defaultsFor: null, extra: {}, scanning: false, srcObj: null,
   running: false, abort: null,
   results: [], started: 0, ended: 0,
   link: null, sink: null, source: null, manifestReady: false,
@@ -128,7 +130,7 @@ async function chooseIphone(which, key, other) {
   // helper and a cable are only needed for the whole-iPhone copy.
   if (key === "dst" && (other?.kind !== "iphone" || !other.dev || !h || h.outdated ||
                         !h.devices.some((d) => d.udid !== other.dev.udid))) {
-    if (h && !h.outdated) $("#helper-badge").hidden = false;
+    if (h && !h.outdated) { $("#helper-badge").hidden = false; S.helperVersion = h.version; }
     S.dst = QR_ONLY;
     showDev(which, qrText);
     return;
@@ -144,6 +146,7 @@ async function chooseIphone(which, key, other) {
     return;
   }
   $("#helper-badge").hidden = false;
+  S.helperVersion = h.version;
   const taken = other?.kind === "iphone" ? other.dev.udid : "";
   const list = h.devices.filter((d) => d.udid !== taken);
   if (!list.length) {
@@ -185,7 +188,14 @@ async function chooseIphone(which, key, other) {
 async function release(key) {
   const cur = S[key];
   S[key] = null;
-  if (key === "src") { S.survey = null; S.apps = null; }
+  if (key === "src") {
+    if (S.srcObj?.job && !S.running) {
+      iphone.cancelJob(S.srcObj.job).catch(() => {});
+      S.srcObj.finish().catch(() => {});
+    }
+    resetInventory();
+    $("#scan").hidden = true;
+  }
   if (cur?.kind === "android") await cur.phone.close().catch(() => {});
 }
 
@@ -195,95 +205,331 @@ function onGone(key) {
   const which = key === "src" ? "from" : "to";
   if (S.running) status(`The ${key === "src" ? "old" : "new"} phone was unplugged. Plug it back in, pick it again and press Start: things already copied are skipped.`, "error");
   S[key] = null;
+  if (key === "src" && !S.running) { resetInventory(); $("#scan").hidden = true; }
   markChoice(which, "");
   showDev(which, "<b>Unplugged</b>");
   refreshWhat();
 }
 
-// ------------------------------------------------------------ what to copy
+// ------------------------------------------------------------ what's on the old phone
 
-async function survey() {
-  const p = S.src.phone;
-  const out = {};
-  const count = async (uri) => (await p.query(uri, ["_id"])).length;
-  for (const c of ["photos", "music", "files"]) {
-    try {
-      const l = await p.listFiles(c);
-      out[c] = { n: l.length, size: l.reduce((n, f) => n + f.size, 0) };
-    } catch { out[c] = null; }
+// S.inv[cat] = entries (see inventory.js), S.sel[cat] = Set of chosen keys,
+// S.err[cat] = why a category couldn't be read. Android phones are read as
+// soon as they're picked; iPhones when the tech presses "Read the iPhone"
+// (it needs a backup, which takes a while).
+
+const FAIL = (e) => (e?.code === "denied" ? "This phone doesn't let a computer read these."
+  : e?.message && !/^Couldn't read/.test(e.message) ? `Couldn't read these: ${e.message}` : "Couldn't read these.");
+const FOUND = {
+  photos: (n) => plural(n, "photo or video", "photos and videos"), music: (n) => plural(n, "song or recording", "songs and recordings"),
+  files: (n) => plural(n, "file"), contacts: (n) => plural(n, "contact"), messages: (n) => plural(n, "chat"),
+  calls: (n) => plural(n, "call"), calendar: (n) => plural(n, "event"), apps: (n) => plural(n, "app"),
+};
+
+function resetInventory() {
+  S.inv = null; S.sel = {}; S.err = {}; S.touched = new Set(); S.defaultsFor = null;
+  S.extra = {}; S.scanning = false; S.srcObj = null; S.readCats = null;
+  resetThumbs();
+}
+
+function scanUi(title) {
+  $("#scan").hidden = false;
+  $("#scan-title").textContent = title;
+  $("#scan-list").replaceChildren();
+  $("#scan-ask").hidden = true;
+  $("#scan-bar").style.width = "0%";
+  const rows = new Map();
+  return {
+    row(cat, text, kind = "run") {
+      let li = rows.get(cat);
+      if (!li) { li = el("li"); rows.set(cat, li); $("#scan-list").append(li); }
+      li.className = kind;
+      li.replaceChildren(el("b", {}, `${TITLES[cat]}: `), text);
+    },
+    bar(f) { $("#scan-bar").style.width = `${Math.round(Math.min(1, f) * 100)}%`; },
+  };
+}
+
+async function readCat(cat, ui, fn, i, n, token) {
+  ui.row(cat, "looking…");
+  try {
+    const ents = await fn();
+    if (S.src !== token) return false;
+    S.inv[cat] = ents;
+    ui.row(cat, ents.length ? `${FOUND[cat](ents.length)} found` +
+      (["photos", "music", "files"].includes(cat) && ents.length ? ` (${humanSize(ents.reduce((k, e) => k + e.size, 0))})` : "")
+      : "none on the phone", "ok");
+  } catch (e) {
+    if (S.src !== token) return false;
+    S.inv[cat] = [];
+    S.err[cat] = FAIL(e);
+    ui.row(cat, S.err[cat], "warn");
   }
-  for (const [c, uri] of [["contacts", "content://com.android.contacts/contacts"],
-                          ["messages", "content://sms"], ["calls", "content://call_log/calls"]]) {
-    try { out[c] = { n: await count(uri) }; } catch (e) { out[c] = { err: e.code === "denied" ? "not readable on this phone" : "couldn't read" }; }
+  ui.bar((i + 1) / n);
+  return true;
+}
+
+async function scanAndroid() {
+  const token = S.src;
+  S.scanning = true;
+  S.inv = {};
+  const source = new AndroidSource(S.src.phone);
+  S.srcObj = source;
+  const ui = scanUi(`Looking at what's on ${S.src.name}…`);
+  $("#cats").hidden = true;
+  $("#start").hidden = true;
+  const jobs = [
+    ["photos", async () => entries("photos", await source.files("photos"))],
+    ["contacts", async () => entries("contacts", await source.contacts())],
+    ["messages", async () => entries("messages", await source.messages())],
+    ["calls", async () => entries("calls", await source.calls())],
+    ["calendar", async () => {
+      const cal = await source.calendar();
+      S.extra.calSynced = cal.synced;
+      return entries("calendar", cal.events);
+    }],
+    ["music", async () => entries("music", await source.files("music"))],
+    ["files", async () => entries("files", await source.files("files"))],
+    ["apps", async () => entries("apps", await source.apps())],
+  ];
+  for (const [i, [cat, fn]] of jobs.entries()) {
+    if (!(await readCat(cat, ui, fn, i, jobs.length, token))) return;
   }
-  try { out.calendar = { n: (await p.calendar()).events.length }; } catch { out.calendar = null; }
-  return out;
+  S.scanning = false;
+  $("#scan").hidden = true;
+  await refreshWhat();
+}
+
+/** iPhone: the helper copies the chosen kinds off first, then they're shown. */
+async function readIphone() {
+  const cats = [...document.querySelectorAll("#cats input[data-cat]:checked")].map((i) => i.dataset.cat);
+  if (!cats.length) { status("Tick at least one thing to read off the iPhone.", "error"); return; }
+  const token = S.src;
+  const source = new IPhoneSource(S.src.dev);
+  S.srcObj = source;
+  S.scanning = true;
+  S.inv = null;
+  S.abort = new AbortController();
+  const ui = scanUi(`Reading ${S.src.name}…`);
+  $("#cats").hidden = true;
+  $("#start").hidden = true;
+  $("#scan-cancel").hidden = false;
+  try {
+    await source.prepare(cats, {
+      signal: S.abort.signal,
+      helperJob(j) {
+        $("#scan-title").textContent = j.stage || `Reading ${S.src?.name || "the iPhone"}…`;
+        $("#scan-ask").hidden = !j.ask;
+        $("#scan-ask").textContent = j.ask || "";
+        ui.bar((j.progress || 0) / 100 * 0.9);
+      },
+      askPassword,
+    });
+  } catch (e) {
+    S.scanning = false;
+    $("#scan-cancel").hidden = true;
+    if (S.src !== token) return;
+    $("#scan").hidden = true;
+    S.srcObj = null;
+    status(S.abort.signal.aborted ? "Stopped reading the iPhone." : (e?.message || String(e)), "error");
+    await source.finish().catch(() => {});
+    await refreshWhat();
+    return;
+  }
+  $("#scan-cancel").hidden = true;
+  $("#scan-ask").hidden = true;
+  $("#scan-title").textContent = `What's on ${S.src.name}`;
+  S.inv = {};
+  S.readCats = new Set(cats);
+  const jobs = cats.map((c) => [c, {
+    photos: async () => entries("photos", await source.files("photos")),
+    contacts: async () => entries("contacts", await source.contacts()),
+    messages: async () => entries("messages", await source.messages()),
+    calls: async () => entries("calls", await source.calls()),
+    calendar: async () => {
+      const cal = await source.calendar();
+      S.extra.calSynced = cal.synced;
+      return entries("calendar", cal.events);
+    },
+    apps: async () => entries("apps", await source.apps()),
+  }[c]]).filter(([, fn]) => fn);
+  for (const [i, [cat, fn]] of jobs.entries()) {
+    if (!(await readCat(cat, ui, fn, i, jobs.length, token))) return;
+  }
+  S.scanning = false;
+  $("#scan").hidden = true;
+  await refreshWhat();
+}
+
+/** Ticks as they should be for this destination, unless the tech changed them. */
+function applyDefaults() {
+  const src = S.src.kind, dst = S.dst?.kind || "folder";
+  if (S.defaultsFor === dst) return;
+  S.defaultsFor = dst;
+  const def = new Set(defaults(src, dst));
+  for (const c of CATS) {
+    const ents = S.inv?.[c];
+    if (!ents || S.touched.has(c)) continue;
+    S.sel[c] = def.has(c) ? recommended(c, ents, src, dst) : new Set();
+  }
+}
+
+function thumbsFor(cat) {
+  if (cat !== "photos" || !S.srcObj?.thumbs) return null;
+  if (S.src?.kind === "iphone" && iphone.versionLess(S.helperVersion || "0", iphone.THUMBS_HELPER)) return null;
+  return (ents) => S.srcObj.thumbs(ents);
+}
+
+function usable(c) {
+  const cap = S.dst ? capability(S.src.kind, S.dst.kind, c) : { can: "yes", note: "" };
+  return { cap, ok: cap.can !== "no" && !!S.inv?.[c]?.length && !S.err[c] };
+}
+
+/** What will be copied: [{cat, n, size}] */
+function plan() {
+  return CATS.map((c) => ({ cat: c, ...usable(c) }))
+    .filter((x) => x.ok && S.sel[x.cat]?.size)
+    .map((x) => ({ cat: x.cat, n: S.sel[x.cat].size, size: sizeOf(S.inv[x.cat], S.sel[x.cat]) }));
+}
+
+function updateStart() {
+  const p = plan();
+  const btn = $("#start");
+  const n = p.reduce((k, x) => k + x.n, 0), size = p.reduce((k, x) => k + x.size, 0);
+  if (!S.dst) {
+    btn.disabled = true;
+    btn.textContent = "Start copying";
+    $("#what-hint").textContent = "Now choose where to copy to (step 2).";
+    return;
+  }
+  btn.disabled = !n;
+  btn.textContent = n ? `Start copying${size ? ` (${humanSize(size)})` : ""}` : "Choose something to copy";
+  $("#what-hint").textContent = n ? `Will copy: ${p.map((x) => describe(x.cat, S.inv[x.cat], S.sel[x.cat])
+    .replace(/ files?$/, (m) => ` ${x.cat === "music" ? "audio" : "other"}${m}`)).join(", ")}.` : "";
 }
 
 async function refreshWhat() {
-  const ready = S.src && S.dst;
-  $("#what").hidden = !ready;
-  if (!ready) return;
-  const src = S.src.kind, dst = S.dst.kind;
-  const canClone = cloneOffered(src, dst) && !!S.src.dev && !!S.dst.dev;
+  if (!S.src) { $("#what").hidden = true; return; }
+  $("#what").hidden = false;
+  const src = S.src.kind, dst = S.dst?.kind;
+  const canClone = cloneOffered(src, dst) && !!S.src.dev && !!S.dst?.dev;
   $("#clone").hidden = !canClone;
   const cloneMode = canClone && $("input[name=mode]:checked")?.value === "clone";
-  $("#cats").hidden = cloneMode;
-  if (src === "android" && !S.survey) {
-    $("#what-hint").textContent = "Counting what's on the old phone…";
-    $("#start").disabled = true;
-    try { S.survey = await survey(); } catch { S.survey = {}; }
+  $("#scan-cancel").hidden = true;
+  if (S.scanning) return;
+  if (cloneMode) {
+    $("#scan").hidden = true;
+    $("#cats").hidden = true;
+    $("#rescan").hidden = true;
+    $("#start").hidden = false;
     $("#start").disabled = false;
+    $("#start").textContent = "Copy the whole iPhone";
+    $("#what-hint").textContent = "";
+    return;
   }
-  $("#what-hint").textContent = src === "iphone" && !cloneMode
-    ? "Contacts, messages, calls and calendar come from an iPhone backup the helper makes (and deletes afterwards): it can take 10–40 minutes and the iPhone may ask for its passcode."
-    : "";
-  const def = new Set(defaults(src, dst));
+  if (src === "android" && !S.inv) { scanAndroid(); return; }
+  $("#start").hidden = false;
+  $("#cats").hidden = false;
+  if (src === "iphone" && !S.inv) return drawIphoneAsk();
+  applyDefaults();
+  drawCats();
+}
+
+/** iPhone, before reading it: which kinds to read off (reading takes a while). */
+function drawIphoneAsk() {
+  const dst = S.dst?.kind || "folder";
+  const def = new Set(defaults("iphone", dst));
   const box = $("#cats");
   const prev = new Map([...box.querySelectorAll("input[data-cat]")].map((i) => [i.dataset.cat, i.checked]));
-  box.replaceChildren();
+  box.replaceChildren(el("p", { className: "hint" },
+    "First the iPhone is read, then you can see everything and pick exactly what to copy. " +
+    "Contacts, messages, calls and calendar come from a backup the helper makes (and deletes afterwards): " +
+    "it can take 10–40 minutes, and the iPhone may ask for its passcode."));
+  $("#rescan").hidden = true;
   for (const c of CATS) {
-    const cap = capability(src, dst, c);
-    const sv = S.survey?.[c];
-    const count = sv?.err ? sv.err : sv ? `${sv.n.toLocaleString()}${sv.size ? ` · ${humanSize(sv.size)}` : ""}` : "";
-    const input = el("input", { type: "checkbox", disabled: cap.can === "no" || sv?.n === 0 || !!sv?.err });
+    const cap = capability("iphone", S.dst ? dst : "folder", c);
+    if (capability("iphone", "folder", c).can === "no") continue;      // music, files
+    const input = el("input", { type: "checkbox", disabled: cap.can === "no" });
     input.dataset.cat = c;
     input.checked = !input.disabled && (prev.has(c) ? prev.get(c) : def.has(c));
     const word = { yes: "", partial: "Partly: ", no: "Can't: " }[cap.can];
-    const row = el("label", { className: `row${cap.can === "no" ? " no" : ""}` }, input,
-      el("span", { className: "title" }, TITLES[c], count ? el("span", { className: "muted" }, ` (${count})`) : null),
-      el("span", { className: "what" }, word ? el("b", { className: `cap${cap.can}` }, word) : null, cap.note));
-    box.append(row);
-    if (c === "contacts" && src === "android" && dst === "android") {
-      const g = el("input", { type: "checkbox", id: "with-synced" });
-      box.append(el("label", { className: "row sub" }, g, el("span", { className: "what" },
-        "Also copy contacts that are in a Google account (only if the customer won't sign in to that account on the new phone)")));
-    }
-    if (c === "apps" && src === "android" && dst === "android") {
-      input.addEventListener("change", () => renderApps(input.checked));
-      if (input.checked) renderApps(true);
-    }
+    box.append(el("label", { className: `row${cap.can === "no" ? " no" : ""}` }, input,
+      el("span", { className: "title" }, TITLES[c]),
+      el("span", { className: "what" }, word ? el("b", { className: `cap${cap.can}` }, word) : null, S.dst ? cap.note : "")));
   }
+  $("#start").disabled = false;
+  $("#start").textContent = "Read the iPhone";
+  $("#what-hint").textContent = S.dst ? "" : "You can choose where to copy to (step 2) while it reads.";
 }
 
-async function renderApps(show) {
-  let box = $("#applist");
-  if (!show) { box?.remove(); return; }
-  if (!box) {
-    box = el("div", { id: "applist", className: "applist" }, el("p", { className: "hint" }, "Reading the apps…"));
-    $("#cats").append(box);
+function drawCats() {
+  const src = S.src.kind;
+  const box = $("#cats");
+  box.replaceChildren();
+  $("#rescan").hidden = false;
+  for (const c of CATS) {
+    const ents = S.inv[c];
+    if (!ents) {
+      if (src === "iphone" && capability("iphone", "folder", c).can !== "no") {
+        box.append(el("div", { className: "cat no" }, el("div", { className: "cat-top" },
+          el("span", { className: "title" }, TITLES[c]),
+          el("span", { className: "muted" }, "not read: press \"Read again\" and tick it to include"))));
+      }
+      continue;
+    }
+    const { cap, ok } = usable(c);
+    const sel = S.sel[c] || (S.sel[c] = new Set());
+    const input = el("input", { type: "checkbox", disabled: !ok });
+    input.dataset.cat = c;
+    const on = ok ? ents.filter((e) => sel.has(e.key)).length : 0;
+    input.checked = on > 0 && on === ents.length;
+    input.indeterminate = on > 0 && on < ents.length;
+    input.addEventListener("change", () => {
+      S.touched.add(c);
+      if (sel.size) sel.clear();
+      else {
+        const rec = recommended(c, ents, src, S.dst?.kind);
+        for (const k of rec.size ? rec : ents.map((e) => e.key)) sel.add(k);
+      }
+      drawCats();
+    });
+    const size = ents.reduce((k, e) => k + (e.size || 0), 0);
+    const count = S.err[c] ? S.err[c]
+      : !ents.length ? "none on the phone"
+      : `${on.toLocaleString()} of ${FOUND[c](ents.length)} chosen` +
+        (size ? on ? ` · ${humanSize(sizeOf(ents, sel))} of ${humanSize(size)}` : ` · ${humanSize(size)}` : "");
+    const choose = el("button", { className: "small" }, c === "photos" ? "See and choose…" : "Choose…");
+    choose.disabled = !ok;
+    choose.addEventListener("click", () => openPicker({
+      cat: c, title: TITLES[c], ents, sel, grid: c === "photos", thumbs: thumbsFor(c),
+      note: pickNote(c),
+      onClose: () => { S.touched.add(c); drawCats(); },
+    }));
+    const word = cap.can === "partial" ? "Partly: " : cap.can === "no" ? "Can't: " : "";
+    const card = el("div", { className: `cat${ok ? "" : " no"}` },
+      el("div", { className: "cat-top" },
+        el("label", { className: "cat-tick" }, input, el("span", { className: "title" }, TITLES[c])),
+        el("span", { className: "cat-count" }, count),
+        choose),
+      cap.note ? el("p", { className: "what" }, word ? el("b", { className: `cap${cap.can}` }, word) : null, cap.note) : null);
+    if (c === "photos" && ok) {
+      const s = strip(c, ents, thumbsFor(c));
+      s.addEventListener("click", () => choose.click());
+      card.append(s);
+    }
+    box.append(card);
   }
-  if (!S.apps) {
-    try { S.apps = await S.src.phone.apps(); } catch (e) { box.replaceChildren(el("p", { className: "hint" }, `Couldn't list the apps: ${e.message}`)); return; }
-  }
-  box.replaceChildren(el("p", { className: "hint" }, "Ticked: apps that didn't come from the Play Store (they can't simply be downloaded again). Play Store apps are better installed fresh from the Play Store."));
-  for (const a of S.apps.sort((x, y) => (x.label || x.id).localeCompare(y.label || y.id))) {
-    const fromPlay = a.installer === "com.android.vending";
-    const i = el("input", { type: "checkbox", checked: !fromPlay });
-    i.dataset.app = a.id;
-    box.append(el("label", { className: "row" }, i, el("span", { className: "title" }, a.label || a.id),
-      el("span", { className: "what" }, `${humanSize(a.size)}${fromPlay ? " · Play Store" : a.installer ? ` · from ${a.installer}` : " · installed by hand"}`)));
-  }
+  updateStart();
+}
+
+function pickNote(c) {
+  const src = S.src.kind, dst = S.dst?.kind;
+  if (c === "photos") return "Tap a picture to tick or untick it. Shift-click ticks a run of them. Tick a month or a folder to take all of it.";
+  if (c === "contacts" && src === "android" && dst === "android") return "Contacts marked \"In Google\" come back by themselves when the customer signs in to Google on the new phone, so they start unticked.";
+  if (c === "apps" && src === "android" && dst === "android") return "Play Store apps start unticked: they're better installed fresh from the Play Store. Only the app is copied, not its logins or data.";
+  if (c === "apps") return "Becomes a list of the apps with store links, to install them again on the new phone.";
+  if (c === "messages") return "Each row is one conversation; all its messages are copied.";
+  return "";
 }
 
 // ------------------------------------------------------------ running
@@ -331,10 +577,10 @@ async function start() {
   const src = S.src.kind, dst = S.dst.kind;
   if (cloneOffered(src, dst) && S.src.dev && S.dst.dev &&
       $("input[name=mode]:checked")?.value === "clone") return startClone();
-  const cats = [...document.querySelectorAll("#cats input[data-cat]:checked")].map((i) => i.dataset.cat);
-  if (!cats.length) { status("Tick at least one thing to copy.", "error"); return; }
-  const withSynced = $("#with-synced")?.checked;
-  const pickedApps = new Set([...document.querySelectorAll("#applist input[data-app]:checked")].map((i) => i.dataset.app));
+  if (src === "iphone" && !S.inv) return readIphone();
+  const cats = plan().map((x) => x.cat);
+  if (!cats.length) { status("Choose at least one thing to copy.", "error"); return; }
+  const pick = (c) => chosen(c, S.inv[c], S.sel[c]);
 
   S.running = true;
   S.results = [];
@@ -349,7 +595,7 @@ async function start() {
   track("transfer");
   const from = S.src.name;
 
-  const source = src === "android" ? new AndroidSource(S.src.phone) : new IPhoneSource(S.src.dev);
+  const source = S.srcObj;
   let sink;
   try {
     if (dst === "android") sink = new AndroidSink(S.dst.phone);
@@ -363,27 +609,15 @@ async function start() {
     S.sink = sink;
     S.source = source;
 
-    // 1. iPhone: the helper copies everything off first.
-    if (src === "iphone") {
-      ui.phase(0, 50);
-      ui.step("Starting on the iPhone…");
-      await source.prepare(cats, ui);
-      ui.ask("");
-    }
-    ui.phase(src === "iphone" ? 50 : 0, 100);
+    ui.phase(0, 100);
 
-    // 2. Files (photos, music, downloads): streamed one by one.
+    // 1. Files (photos, music, downloads): streamed one by one.
     const fileCats = cats.filter((c) => ["photos", "music", "files"].includes(c));
     const lists = {};
     let totalBytes = 0, doneBytes = 0;
     for (const c of fileCats) {
-      ui.step(`Listing ${TITLES[c].toLowerCase()}…`);
-      try {
-        lists[c] = await source.files(c);
-        totalBytes += lists[c].reduce((n, f) => n + f.size, 0);
-      } catch (e) {
-        result(c, e.message, "err");
-      }
+      lists[c] = pick(c);
+      totalBytes += lists[c].reduce((n, f) => n + f.size, 0);
     }
     if (dst === "android" && totalBytes) {
       const free = await S.dst.phone.freeBytes();
@@ -417,7 +651,7 @@ async function start() {
       sink.note?.(c, `${copied + skipped} files`);
     }
 
-    // 3. Contacts, messages, calls, calendar, apps.
+    // 2. Contacts, messages, calls, calendar, apps.
     const dataCats = cats.filter((c) => !fileCats.includes(c));
     for (const [k, c] of dataCats.entries()) {
       if (ui.signal.aborted) break;
@@ -426,23 +660,20 @@ async function start() {
       try {
         let r;
         if (c === "contacts") {
-          let list = await source.contacts();
-          let held = 0;
-          if (src === "android" && dst === "android" && !withSynced) {
-            held = list.filter((x) => x.synced).length;
-            list = list.filter((x) => !x.synced);
-          }
+          const list = pick(c);
+          const held = src === "android" && dst === "android"
+            ? S.inv.contacts.filter((e) => e.item.synced && !S.sel.contacts.has(e.key)).length : 0;
           r = list.length ? await sink.contacts(list, ui) : { text: "No contacts to copy." };
-          if (held) r.text += ` ${plural(held, "contact")} in the Google account ${held === 1 ? "wasn't" : "weren't"} copied: they come back when the customer signs in to Google.`;
+          if (held) r.text += ` ${plural(held, "contact")} in the Google account ${held === 1 ? "was" : "were"} left out: they come back when the customer signs in to Google.`;
         } else if (c === "messages") {
-          const list = await source.messages();
+          const list = pick(c);
           r = list.length ? await sink.messages(list, from, source) : { text: "No messages found." };
         } else if (c === "calls") {
-          const list = await source.calls();
+          const list = pick(c);
           r = list.length ? await sink.calls(list, from) : { text: "No calls found." };
         } else if (c === "calendar") {
-          const cal = await source.calendar();
-          let events = cal.events;
+          const cal = { synced: S.extra.calSynced };
+          let events = pick(c);
           if (dst === "iphone" && src === "iphone") events = events.filter((e) => e.store === "On my iPhone");
           r = events.length ? await sink.calendar(events, from) : { text: "No events kept on the phone itself." };
           if (cal.synced?.length) {
@@ -451,11 +682,10 @@ async function start() {
               : ` Calendars in ${cal.synced.join(", ")} come back by signing in to that account on the new phone.`;
           }
         } else if (c === "apps") {
+          const apps = pick(c);
           if (src === "android" && dst === "android") {
-            const apps = (S.apps || await source.apps()).filter((a) => pickedApps.has(a.id));
             r = apps.length ? await sink.installApps(apps, S.src.phone, ui) : { text: "No apps picked." };
           } else {
-            const apps = await source.apps();
             r = await sink.appList(apps, from, src === "iphone" ? "ios" : "android");
           }
         }
@@ -613,7 +843,9 @@ function again() {
   S.results = [];
   S.manifestReady = false;
   S.link = S.sink = S.source = null;
-  if (S.src?.kind === "android") S.survey = null;
+  // An iPhone's copy was deleted from this computer when it finished: read it again.
+  if (S.src?.kind === "iphone") resetInventory();
+  else S.srcObj = S.srcObj || (S.src && new AndroidSource(S.src.phone));
   refreshWhat();
 }
 
@@ -628,6 +860,17 @@ function init() {
   }
   $("#helper-retry").addEventListener("click", () => S._retry?.());
   $("#start").addEventListener("click", () => start());
+  $("#rescan").addEventListener("click", () => {
+    if (S.running || S.scanning) return;
+    if (S.srcObj?.job) S.srcObj.finish().catch(() => {});
+    resetInventory();
+    refreshWhat();
+  });
+  $("#scan-cancel").addEventListener("click", () => {
+    S.abort?.abort();
+    if (S.srcObj?.job) iphone.cancelJob(S.srcObj.job).catch(() => {});
+    $("#scan-title").textContent = "Stopping…";
+  });
   $("#cancel").addEventListener("click", () => {
     S.abort?.abort();
     if (S.cloneJob) ios.cancelJob(S.cloneJob).catch(() => {});

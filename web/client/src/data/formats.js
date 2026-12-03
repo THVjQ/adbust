@@ -367,7 +367,7 @@ export function threads(messages) {
   return list;
 }
 
-const threadTitle = (t) => t.name || (t.group ? t.members.join(", ") : t.address) || "Unknown";
+export const threadTitle = (t) => t.name || (t.group ? t.members.join(", ") : t.address) || "Unknown";
 
 /** Apply a phone-number → name lookup (from the contacts) to messages/calls. */
 export function nameLookup(contacts) {
