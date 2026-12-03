@@ -5,13 +5,14 @@
 import {
   authed, call, DOWNLOAD_MAC_URL, DOWNLOAD_URL, versionLess,
 } from "./threat/ios.js";
+import { fillMakes, renderAndroid } from "./androidreset.js";
 
 const MIN = "1.3.0";                 // firmware restore landed in the helper here
 const $ = (s) => document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MB = (n) => `${Math.round((n || 0) / 1048576)} MB`;
 
-const S = { helper: null, dev: null, fw: null, mode: null, job: null, poll: null };
+const S = { platform: null, helper: null, dev: null, fw: null, mode: null, job: null, poll: null };
 
 function step(name) {
   for (const n of document.querySelectorAll("[data-step]"))
@@ -37,7 +38,7 @@ async function refresh() {
     $("#helper-text").textContent = s
       ? `The SOS iOS Helper on this computer is version ${s.version}; this needs ${MIN} or newer. Download and run the new version.`
       : "A web page can't reach an iPhone, so a small program on this computer does it. Install it once; this page finds it by itself.";
-    $("#device").hidden = $("#choose").hidden = true;
+      $("#device").hidden = $("#choose").hidden = true;
     return;
   }
   $("#device").hidden = false;
@@ -148,8 +149,32 @@ function again() {
   refresh();
 }
 
+function pickPlatform(which) {
+  S.platform = which;
+  $("#pick").hidden = true;
+  $("#ios-tool").hidden = which !== "iphone";
+  $("#android").hidden = which !== "android";
+  if (which === "iphone") { refresh(); }
+  else {
+    const sel = $("#make");
+    if (!sel.options.length) { fillMakes(sel); sel.addEventListener("change", () => renderAndroid(document, sel.value)); }
+    renderAndroid(document, sel.value);
+  }
+}
+
+function backToPick() {
+  S.platform = null;
+  $("#ios-tool").hidden = $("#android").hidden = true;
+  $("#pick").hidden = false;
+}
+
 function init() {
   if (/iphone|ipad|android/.test(navigator.userAgent.toLowerCase())) return step("mobile");
+  $("#pick").hidden = false;
+  $("#pick-iphone").addEventListener("click", () => pickPlatform("iphone"));
+  $("#pick-android").addEventListener("click", () => pickPlatform("android"));
+  $("#ios-back").addEventListener("click", backToPick);
+  $("#and-back").addEventListener("click", backToPick);
   for (const b of document.querySelectorAll(".choice-row")) b.addEventListener("click", () => choose(b.dataset.mode));
   $("#confirm-ok").addEventListener("change", (e) => { $("#confirm-go").disabled = !e.target.checked; });
   $("#confirm-go").addEventListener("click", go);
@@ -157,8 +182,7 @@ function init() {
   $("#helper-retry").addEventListener("click", refresh);
   $("#cancel").addEventListener("click", () => { if (S.job) cancelJob(S.job).catch(() => {}); });
   $("#again").addEventListener("click", again);
-  refresh();
-  S.poll = setInterval(() => { if (!S.job && $("#prog").hidden) refresh(); }, 3000);
+  S.poll = setInterval(() => { if (S.platform === "iphone" && !S.job && $("#prog").hidden) refresh(); }, 3000);
   window.__ready = true;
 }
 
