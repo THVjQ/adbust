@@ -310,9 +310,3 @@ a.tool svg { width: 48px; height: 48px; fill: none; stroke: var(--accent); strok
 .choice-row span { color: var(--muted); font-weight: 400; }
 .choice-row.danger-row:hover { border-color: var(--bad); }
 .dialog .opt, dialog .opt { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }
-.phone-make { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.phone-make select { padding: 8px 10px; border-radius: 8px; background: var(--raised);
-  color: var(--text); border: 1px solid var(--line); font: inherit; min-width: 200px; }
-#android ol, #android ul { padding-left: 22px; }
-#android li { margin: 6px 0; }
-#android h3 { margin: 14px 0 6px; font-size: 15px; }
